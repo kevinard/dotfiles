@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# NetworkManager dispatcher hook: use the network's own DNS while encrypted DNS is blocked.
+#
+# resolved sends every lookup to Cloudflare over TLS (resolved.conf.d/90-desktop.conf).
+# Captive portals block that until login, so nothing resolves, not even the login page.
+# When a Wi-Fi or Ethernet connection comes up, a transient unit probes Cloudflare's TLS
+# port. If it stays unreachable, the connection's DNS also answers every lookup (`~.`),
+# in plain text, until TLS works again; then NetworkManager reapplies the saved profile.
+# Both switches send a desktop notification. Taking the connection down stops the unit.
+set -euo pipefail
+
+readonly servers=(1.1.1.1 1.0.0.1)
+readonly tls_name=cloudflare-dns.com
+readonly poll_seconds=30
+
+# Succeeds when a certificate-verified TLS session to Cloudflare's DNS-over-TLS port opens.
+encrypted_dns_reachable() {
+    local server
+    for server in "${servers[@]}"; do
+        timeout 5 openssl s_client -brief -connect "$server:853" -servername "$tls_name" \
+            -verify_hostname "$tls_name" -verify_return_error </dev/null &>/dev/null && return 0
+    done
+    return 1
+}
+
+# Best effort: notify every logged-in desktop user.
+notify() {
+    local bus uid
+    for bus in /run/user/*/bus; do
+        [[ -S $bus ]] || continue
+        uid=${bus#/run/user/}
+        uid=${uid%/bus}
+        (( uid >= 1000 )) || continue
+        timeout 5 runuser -u "$(id -nu "$uid")" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
+            notify-send --app-name=Network --icon=network-wireless "$@" || true
+    done
+}
+
+# Transient unit body for one interface: `90-dns-fallback --watch IFACE NAME`.
+watch() {
+    local iface=$1 name=$2 attempt
+    # A link that just came up can drop the first handshakes; avoid a false fallback.
+    for attempt in 1 2 3; do
+        encrypted_dns_reachable && return 0
+        sleep 2
+    done
+    # Runtime-only change to the active connection; the saved profile is untouched.
+    nmcli device modify "$iface" +ipv4.dns-search '~.' >/dev/null
+    notify "Plain DNS on $name" "Encrypted DNS is blocked, likely by a login portal. Using the network's DNS until it works again."
+    until encrypted_dns_reachable; do
+        sleep "$poll_seconds"
+    done
+    nmcli device reapply "$iface" >/dev/null
+    notify "Encrypted DNS restored on $name"
+}
+
+if [[ ${1:-} == --watch ]]; then
+    shift
+    watch "$@"
+    exit
+fi
+
+iface=${1:-}
+action=${2:-}
+case $action in
+    up | down) ;;
+    *) exit 0 ;;
+esac
+unit="dns-fallback-$(systemd-escape -- "$iface").service"
+if [[ $action == down ]]; then
+    systemctl stop "$unit" 2>/dev/null || true
+    exit 0
+fi
+case $(nmcli -g GENERAL.TYPE device show "$iface" 2>/dev/null) in
+    wifi | ethernet) ;;
+    *) exit 0 ;;
+esac
+# Dispatcher scripts run one at a time, so the probe runs outside the dispatcher.
+systemd-run --quiet --collect --unit="$unit" \
+    "$(realpath "$0")" --watch "$iface" "${CONNECTION_ID:-$iface}" || true

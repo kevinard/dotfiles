@@ -100,6 +100,8 @@ packages:
     - gvfs-afc
     - gvfs-smb
     - gvfs-dnssd
+    - avahi # mDNS discovery for cups, sane-airscan, ipp-usb and gvfs
+    - nss-mdns # .local lookups through avahi
     - sshfs
     - poppler-glib
     - xdg-user-dirs

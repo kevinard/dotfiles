@@ -20,7 +20,7 @@ SYSTEM_FILES = [
     "etc/sysctl.d/dirty.conf",
     "etc/systemd/oomd.conf.d/90-desktop.conf",
     "etc/systemd/user/app.slice.d/90-desktop-oomd.conf",
-    "etc/systemd/system/systemd-networkd-wait-online.service.d/wait-for-only-one-interface.conf",
+    "etc/systemd/system/NetworkManager-wait-online.service.d/90-timeout.conf",
 ]
 SCHEDULER_FILES = [
     "etc/system76-scheduler/config.kdl",

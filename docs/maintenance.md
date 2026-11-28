@@ -72,7 +72,7 @@ test a small restore regularly, and check SMART health and periodic Btrfs scrub.
 Firmware and Secure Boot changes require a tested recovery boot path.
 
 The optional [desktop system stage](desktop.md) adds zram/OOM handling, a bounded
-networkd online wait and pre-transaction root snapshots with matching UKI copies. It is separate from home
+NetworkManager online wait and pre-transaction root snapshots with matching UKI copies. It is separate from home
 apply. The recovery guide covers restoring both root and the independent ESP.
 
 For Solo login/sudo authentication, retain the root-password and LUKS recovery

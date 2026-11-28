@@ -1,6 +1,6 @@
 # Install Arch on an encrypted Btrfs disk
 
-This installs Arch on one x86-64 UEFI disk with LUKS2, Btrfs, iwd + systemd-networkd, and two
+This installs Arch on one x86-64 UEFI disk with LUKS2, Btrfs, NetworkManager, and two
 unified kernel images (UKIs), one for `linux` and one for `linux-lts`. On the XPS 13 9315,
 use the Intel microcode package. The commands use Bash. Run the live USB, chroot, and installed-system
 sections at their respective prompts.
@@ -148,7 +148,7 @@ UKI builds.
 cpu_ucode=intel-ucode
 pacstrap -K /mnt base linux linux-lts linux-firmware "$cpu_ucode" sof-firmware \
     btrfs-progs cryptsetup dosfstools mkinitcpio systemd-ukify efibootmgr \
-    iwd plymouth git chezmoi curl sudo python openssh base-devel \
+    networkmanager plymouth git chezmoi curl sudo python openssh base-devel \
     reflector pacman-contrib fwupd sbctl sbsigntools &&
     genfstab -U /mnt > /mnt/etc/fstab &&
     cat /mnt/etc/fstab
@@ -222,9 +222,11 @@ if [[ "$repo_url" = /var/tmp/dotfiles.bundle ]]; then
 fi
 ```
 
-Apply the repo's English UI and French regional formats, wheel sudo policy, and generic network
-profiles. iwd handles Wi-Fi association and networkd handles IP addresses. Leave iwd's built-in
-IP configuration disabled with this setup.
+Apply the repo's English UI and French regional formats, wheel sudo policy, and network
+defaults. NetworkManager handles Wi-Fi and Ethernet. systemd-resolved sends DNS to Cloudflare
+over TLS. Avahi handles mDNS, so the hosts line in `nsswitch.conf` gets `mdns_minimal` for
+`.local` names.
+[Captive portals](desktop.md#dns-and-captive-portals)
 
 ```bash
 sed -i -e 's/^#en_US.UTF-8 UTF-8$/en_US.UTF-8 UTF-8/' \
@@ -235,13 +237,58 @@ visudo -cf "$repo/provision/arch/etc/sudoers.d/local" &&
     install -Dm0440 "$repo/provision/arch/etc/sudoers.d/local" /etc/sudoers.d/local &&
     visudo -c
 
-install -Dm0644 "$repo/provision/arch/etc/systemd/network/20-wired.network" \
-    /etc/systemd/network/20-wired.network
-install -Dm0644 "$repo/provision/arch/etc/systemd/network/25-wireless.network" \
-    /etc/systemd/network/25-wireless.network
-systemctl enable iwd.service systemd-networkd.service systemd-resolved.service \
-    systemd-timesyncd.service
+install -Dm0644 "$repo/provision/arch/etc/NetworkManager/conf.d/90-desktop.conf" \
+    /etc/NetworkManager/conf.d/90-desktop.conf
+install -Dm0644 "$repo/provision/arch/etc/systemd/resolved.conf.d/90-desktop.conf" \
+    /etc/systemd/resolved.conf.d/90-desktop.conf
+install -Dm0755 "$repo/provision/arch/etc/NetworkManager/dispatcher.d/90-dns-fallback" \
+    /etc/NetworkManager/dispatcher.d/90-dns-fallback
+pacman -S --needed avahi nss-mdns
+sed -i '/^hosts:/{/mdns_minimal/!s/ resolve / mdns_minimal [NOTFOUND=return] resolve /}' \
+    /etc/nsswitch.conf && grep '^hosts:' /etc/nsswitch.conf
+systemctl enable NetworkManager.service NetworkManager-dispatcher.service \
+    systemd-resolved.service systemd-timesyncd.service avahi-daemon.service
 systemctl enable paccache.timer
+```
+
+An existing install that uses iwd + systemd-networkd can switch in place. Run this at the
+machine, not over SSH: the network drops between the `disable` and the `connect`. Saved iwd
+networks are not imported. From the dotfiles checkout:
+
+```bash
+read -r -p 'Wi-Fi network name: ' ssid
+sudo pacman -S --needed networkmanager &&
+    sudo install -Dm0644 provision/arch/etc/NetworkManager/conf.d/90-desktop.conf \
+        /etc/NetworkManager/conf.d/90-desktop.conf &&
+    sudo systemctl disable --now iwd.service systemd-networkd.service \
+        systemd-networkd.socket systemd-networkd-wait-online.service &&
+    sudo systemctl enable --now NetworkManager.service &&
+    nmcli --ask device wifi connect "$ssid"
+```
+
+Once connected, switch DNS and mDNS over, then check that lookups go to Cloudflare with
+`+DNSOverTLS`. The `nss-mdns` line edits the hosts line in `/etc/nsswitch.conf`.
+
+```bash
+sudo install -Dm0644 provision/arch/etc/systemd/resolved.conf.d/90-desktop.conf \
+    /etc/systemd/resolved.conf.d/90-desktop.conf &&
+    sudo install -Dm0755 provision/arch/etc/NetworkManager/dispatcher.d/90-dns-fallback \
+        /etc/NetworkManager/dispatcher.d/90-dns-fallback &&
+    sudo pacman -S --needed avahi nss-mdns &&
+    sudo sed -i '/^hosts:/{/mdns_minimal/!s/ resolve / mdns_minimal [NOTFOUND=return] resolve /}' \
+        /etc/nsswitch.conf &&
+    sudo systemctl restart systemd-resolved.service &&
+    sudo systemctl enable --now avahi-daemon.service NetworkManager-dispatcher.service &&
+    resolvectl status && resolvectl query github.com
+```
+
+Remove the old profiles and wait drop-in, re-run `./setup system --apply` to install the
+NetworkManager wait bound, and optionally remove iwd.
+
+```bash
+sudo rm -f /etc/systemd/network/20-wired.network /etc/systemd/network/25-wireless.network
+sudo rm -rf /etc/systemd/system/systemd-networkd-wait-online.service.d
+sudo pacman -Rns iwd
 ```
 
 For automatic mirror selection, review the included countries and protocol before enabling
@@ -314,10 +361,13 @@ umount -R /mnt && cryptsetup close root && reboot
 ```
 
 Unlock at the Plymouth passphrase prompt and log in as your normal user. Join Wi-Fi
-again with the `iwctl` commands from step 1. Check the booted kernel, network, mounts,
-and sudo access.
+with NetworkManager; `--ask` prompts for the password. Check the booted kernel, network,
+mounts, and sudo access.
 
 ```bash
+nmcli device wifi list
+read -r -p 'Wi-Fi network name: ' ssid
+nmcli --ask device wifi connect "$ssid"
 uname -r
 findmnt /
 findmnt /efi

@@ -81,17 +81,39 @@ Stasis supervisor owns automatic idle policy. Both use the protected session sli
 The Waybar fallback uses Swayidle and Swaylock. Manual Canopa locking waits for
 readiness through the listener; fallback locking uses a protected scope.
 
-The networkd wait-online drop-in keeps the existing `--any` policy and adds
-`--timeout=10`. When offline, that wait fails after ten seconds instead of waiting
-for the default two minutes. It is installed by `./setup system --apply` and takes
-effect at the next boot; no network manager is replaced or wait service masked.
-This bounds the networkd wait, not the whole boot. Services that need a particular
-network must still handle that dependency. See the
-[wait-online manual](https://www.freedesktop.org/software/systemd/man/latest/systemd-networkd-wait-online.service.html).
+The NetworkManager wait-online drop-in sets `NM_ONLINE_TIMEOUT=10`. When offline,
+that wait fails after ten seconds instead of the default sixty. It is installed by
+`./setup system --apply` and takes effect at the next boot; the wait service is not
+masked. This bounds the NetworkManager wait, not the whole boot. Services that need a
+particular network must still handle that dependency. See
+[nm-online](https://networkmanager.dev/docs/api/latest/nm-online.html).
 
 TLP, portal selection and hardware power workarounds retain their existing
 policies. File-watch/open-file limits require an observed problem before changing
 them; the root stage does not change these limits.
+
+## DNS and captive portals
+
+systemd-resolved sends every lookup to Cloudflare (1.1.1.1) over TLS and refuses
+plain fallback. Names under a network's own search domain, such as `printer.lan`,
+still go to that network's DNS without TLS. Avahi handles mDNS and `.local` names.
+
+A captive portal (hotel, train) blocks TLS DNS until you log in. The
+`90-dns-fallback` NetworkManager dispatcher hook handles this. When Wi-Fi or Ethernet
+connects, it checks that Cloudflare's TLS port answers. If it doesn't, the
+network's DNS also answers every lookup, in plain text, and a "Plain DNS on ..."
+notification appears; the portal login page then loads. The hook checks again every
+30 seconds and restores encrypted-only DNS once TLS works, with a second notification.
+Networks that block encrypted DNS permanently stay on plain DNS while connected.
+
+The change is runtime only; the saved connection is never modified. Inspect or
+override it with:
+
+```bash
+systemctl status 'dns-fallback-*'   # the per-interface watcher
+resolvectl domain                   # ~. on a link means fallback is active
+nmcli device reapply wlan0          # restore encrypted-only DNS now
+```
 
 ## Optional process scheduler
 

@@ -6,7 +6,7 @@
   "battery": {"format": "{capacity}% {icon}", "states": {"warning": 20, "critical": 10}, "format-icons": ["󰂎", "󰁾", "󰁹"]},
   "network": {
     "format-wifi": " {essid}", "format-ethernet": "󰈀", "format-disconnected": "⚠",
-    "on-click": "kitty -e {{ if eq .chezmoi.osRelease.id "arch" }}iwctl{{ else }}nmtui{{ end }}"
+    "on-click": "kitty -e nmtui"
   },
   "pulseaudio": {"format": "{volume}% {icon}", "format-muted": "󰖁", "format-icons": {"default": ["", "", ""]}, "on-click": "pavucontrol"},
   "idle_inhibitor": {"format": "{icon}", "format-icons": {"activated": "", "deactivated": ""}},

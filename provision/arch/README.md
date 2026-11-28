@@ -18,7 +18,7 @@ root examples. See [scheduler activation and rollback](../../docs/desktop.md#opt
 The desktop memory/boot/snapshot subset has an explicit installer:
 `./setup system --snapshots` previews it and `./setup system --apply --snapshots`
 installs it. Apply home dotfiles and log in again first; reboot after provisioning.
-It backs up replaced files, bounds the networkd online wait, checks the Btrfs/ESP
+It backs up replaced files, bounds the NetworkManager online wait, checks the Btrfs/ESP
 layout, and pairs root snapshots
 with their UKIs. See [desktop controls and recovery](../../docs/desktop.md) for
 the policies and restore steps.
@@ -43,7 +43,7 @@ The power example targets TLP 1.10 or newer, with automatic AC/battery profiles.
 is an alternative to power-profiles-daemon. Suspend state and PCIe/USB/Wi-Fi power
 workarounds are left to kernel/TLP defaults rather than forced across machines.
 Review `tlp-stat -c` and measure sleep drain, resume, docks and wireless stability.
-The retained networking/link and sysctl examples are optional host policies too.
+The NetworkManager, link and sysctl examples are optional host policies too.
 
 For machines provisioned by the old recipe, these live files may still exist even
 though their source was removed:
@@ -56,7 +56,13 @@ though their source was removed:
 /etc/udev/rules.d/50-usb_power_save.rules
 /etc/systemd/sleep.conf.d/freeze.conf
 /etc/modprobe.d/iwlwifi.conf
+/etc/systemd/network/20-wired.network
+/etc/systemd/network/25-wireless.network
+/etc/systemd/system/systemd-networkd-wait-online.service.d/wait-for-only-one-interface.conf
 ```
+
+The networkd files only matter while systemd-networkd is enabled; see the
+[NetworkManager switch](../../docs/arch-install.md#4-configure-the-system-inside-the-chroot).
 
 Compare their contents with the old Git revision, back them up, and remove only
 copies of those obsolete rules. Reload udev rules/polkit as appropriate and reboot
