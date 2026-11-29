@@ -184,6 +184,8 @@ packages:
     - waybar
     - dunst
     - python-gobject
+    canopa:
+    - oo7 # Secret Service provider; canopa-oo7 adds the login unlock
     personal:
     - telegram-desktop
     tlp:

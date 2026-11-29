@@ -24,6 +24,10 @@ rm -rf -- "$unit_dir"/{dunst,hyprpolkitagent}.service.d
 rm -rf -- "$unit_dir"/canopa-{compositor,idle,lock,notify,polkit,shell,wallpaper}.service.d \
     "$unit_dir/canopa-session.target.d" "$unit_dir/xdg-desktop-portal-canopa.service.d"
 {{ end -}}
+{{ if or (ne .env "home") (eq $m.shell "canopa") -}}
+# A leftover KeePassXC activation file would shadow oo7 as the Secret Service.
+rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services/org.freedesktop.secrets.service"
+{{ end -}}
 {{ if not $m.battery -}}
 rm -f -- "$unit_dir"/battery-alert.{service,timer}
 {{ end -}}
@@ -42,6 +46,10 @@ systemctl --user add-wants niri.service battery-alert.timer
 {{ if $m.scheduler -}}
 systemctl --user add-wants niri.service system76-scheduler-niri.service
 {{ end -}}
+{{ end -}}
+{{ if eq $m.shell "canopa" -}}
+# oo7 ships no D-Bus activation file, so the daemon must start with the user manager.
+systemctl --user enable oo7-daemon.service
 {{ end -}}
 # The packaged Canopa target owns its companions and the dotfiles target drop-in.
 # Apply takes effect at next login; no mid-session daemon replacement or restart.

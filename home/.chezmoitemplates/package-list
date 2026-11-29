@@ -3,6 +3,7 @@
 {{- $items := $p.common -}}
 {{- if eq .chezmoi.osRelease.id "arch" -}}
 {{- if eq $m.shell "waybar" }}{{ $items = concat $items $p.waybar }}{{ end -}}
+{{- if eq $m.shell "canopa" }}{{ $items = concat $items $p.canopa }}{{ end -}}
 {{- if eq $m.power "tlp" }}{{ $items = concat $items $p.tlp }}{{ end -}}
 {{- if eq $m.power "native" }}{{ $items = concat $items $p.native }}{{ end -}}
 {{- if $m.scheduler }}{{ $items = concat $items $p.scheduler }}{{ end -}}

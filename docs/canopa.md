@@ -77,6 +77,12 @@ including the Solo PIN when saving resident keys with `./setup ssh`, key-file
 passphrases and touch reminders. Open a new terminal after applying the dotfiles. An
 existing SSH agent picks up the setting when it next starts.
 
+oo7 is the Secret Service in Canopa. Setup installs it, enables
+`oo7-daemon.service` and turns off KeePassXC's Secret Service integration, so apps
+using libsecret no longer open KeePassXC. `canopa-oo7` unlocks the keyring at login.
+Secrets that apps saved to KeePassXC this way are not migrated. Those apps ask
+you to sign in again.
+
 ## Existing portal overrides
 
 Canopa's packages provide portal routing, including the optional oo7 Secret portal.
