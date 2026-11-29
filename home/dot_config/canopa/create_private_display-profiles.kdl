@@ -1,0 +1,57 @@
+// Former Kanshi dock layouts, seeded once; Canopa Settings owns later edits.
+// Monitors match by make and model (Kanshi's serials were unreliable); the laptop
+// panel matches by connector. Check names with `canopa-settings outputs`.
+switching "automatic"
+startup #true
+
+profile "laptop" {
+    output connector="eDP-1" x=0 y=0
+}
+
+// Any monitor on the HDMI port; specific desks below take priority.
+profile "laptop-extended" {
+    output connector="eDP-1" x=0 y=0
+    output connector="HDMI-A-2" x=1920 y=0
+}
+
+profile "tower-1" priority=10 {
+    output make="Samsung Electric Company" model="S24C650" x=0 y=0
+}
+
+profile "tower-2" priority=10 {
+    output make="Lenovo Group Limited" model="L32p-30" x=0 y=0
+    output make="Samsung Electric Company" model="S24C650" x=3840 y=0
+}
+
+profile "new-home-3" priority=10 {
+    output make="Lenovo Group Limited" model="L32p-30" x=0 y=0
+    output make="Samsung Electric Company" model="S24C650" x=3840 y=0
+    output connector="eDP-1" x=3840 y=1080
+}
+
+profile "home-2-lenovo" priority=10 {
+    output make="Lenovo Group Limited" model="L32p-30" x=0 y=0
+    output connector="eDP-1" x=1920 y=2160
+}
+
+profile "home-3" priority=10 {
+    output make="Goldstar Company Ltd" model="LG IPS FULLHD" x=0 y=0
+    output make="Samsung Electric Company" model="S24C650" x=1920 y=0
+    output connector="eDP-1" x=1920 y=1080
+}
+
+profile "home-2-samsung" priority=10 {
+    output make="Samsung Electric Company" model="S24C650" x=0 y=0
+    output connector="eDP-1" x=0 y=1080
+}
+
+profile "home-2-lg" priority=10 {
+    output make="Goldstar Company Ltd" model="LG IPS FULLHD" x=0 y=0
+    output connector="eDP-1" x=0 y=1080
+}
+
+// Kanshi reported this ASUS display's make as "Unknown".
+profile "work-1" priority=10 {
+    output make="*" model="PA278CV" x=0 y=0
+    output connector="eDP-1" x=2560 y=240
+}

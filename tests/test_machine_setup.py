@@ -17,8 +17,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
-COMPLETE_CONFIG = ('[data]\ndesktopShell = "canopa"\nhasBattery = false\ncpuVendor = "intel"\n'
-                   'gpuVendor = "intel"\npowerManager = "none"\n')
+COMPLETE_CONFIG = '[data]\nhasBattery = false\ncpuVendor = "intel"\ngpuVendor = "intel"\npowerManager = "none"\n'
 
 
 class MachineSetup(unittest.TestCase):
@@ -66,7 +65,7 @@ class MachineSetup(unittest.TestCase):
         self.assertEqual((self.config.parent / "chezmoi.toml.bak").read_text(), legacy)
 
     def test_customize_preserves_existing_config_and_offers_editor(self):
-        original = '[data]\nenv="work"\n\n[git]\nautoCommit=false\n'
+        original = '[data]\nthemeFlavour="latte"\n\n[git]\nautoCommit=false\n'
         self.config.write_text(original)
         self.args.customize = True
         with patch.object(self.setup.shutil, "which", return_value="/usr/bin/chezmoi"), \
@@ -158,7 +157,7 @@ class MachineSetup(unittest.TestCase):
     def test_missing_canopa_stops_before_apply_unless_explicitly_skipped(self):
         self.config.write_text(COMPLETE_CONFIG)
         self.args.apply = True
-        data = subprocess.CompletedProcess([], 0, stdout='{"desktopShell":"canopa"}')
+        data = subprocess.CompletedProcess([], 0, stdout='{}')
         with patch.object(self.setup.shutil, "which", side_effect={"chezmoi": "/usr/bin/chezmoi"}.get), \
                 patch.object(self.setup, "run", return_value=data) as commands, redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(RuntimeError, "install the Canopa desktop and compositor"):
@@ -175,10 +174,10 @@ class MachineSetup(unittest.TestCase):
         for enabled in (False, True):
             for skip in (False, True):
                 self.args.skip_desktop_build = skip
-                data = subprocess.CompletedProcess([], 0, stdout=json.dumps({
-                    "desktopShell": "waybar", "processScheduler": enabled}))
+                data = subprocess.CompletedProcess([], 0, stdout=json.dumps({"processScheduler": enabled}))
                 with self.subTest(enabled=enabled, skip=skip), \
                         patch.object(self.setup.shutil, "which", return_value="/usr/bin/chezmoi"), \
+                        patch.object(self.setup, "check_canopa_session"), \
                         patch.object(self.setup, "run", return_value=data) as commands, \
                         redirect_stdout(io.StringIO()):
                     self.setup.configure(self.args, "arch")
@@ -271,7 +270,7 @@ class MachineSetup(unittest.TestCase):
         subprocess.run(["git", "init", "--quiet", str(source)], check=True)
         destination = root / "destination"
         destination.mkdir()
-        fixture = json.loads((REPO / "tests/profiles/arch-work.json").read_text())
+        fixture = json.loads((REPO / "tests/profiles/arch-native-power.json").read_text())
         fixture["chezmoi"]["homeDir"] = str(destination)
         override = root / "fixture.json"
         override.write_text(json.dumps(fixture))
@@ -282,15 +281,14 @@ class MachineSetup(unittest.TestCase):
         with patch.object(self.setup, "hardware_defaults", return_value=(True, "intel", "intel")), \
                 redirect_stdout(io.StringIO()):
             prompts = ["init"] + self.setup.default_init_options("arch")
-        prompts += ["--promptChoice", "Identity=work"]
-        for question, answer in {"Email address": "work@example.test",
-                                 "Full name": "Work Test"}.items():
+        for question, answer in {"Email address": "test@example.test",
+                                 "Full name": "Dotfiles Test"}.items():
             prompts += ["--promptString", question + "=" + answer]
         result = subprocess.run(command + prompts, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue(self.config.exists())
         saved = tomllib.loads(self.config.read_text())["data"]
-        self.assertEqual(saved["desktopShell"], "canopa")
+        self.assertNotIn("desktopShell", saved)
         self.assertEqual(saved["powerManager"], "tlp")
         self.assertEqual(saved["gpgsign"], "no")
         rendered = subprocess.run(command + ["dump", "--format=json"], check=True,

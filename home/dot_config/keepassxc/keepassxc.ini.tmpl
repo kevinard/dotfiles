@@ -11,9 +11,8 @@ MatchUrlScheme=false
 SearchInAllDatabases=true
 
 [FdoSecrets]
-{{- $m := includeTemplate "machine" . | fromJson }}
-{{- /* Canopa uses oo7; a second provider would contend for org.freedesktop.secrets. */}}
-Enabled={{ and (eq .env "home") (ne $m.shell "canopa") }}
+{{- /* oo7 is the Secret Service; a second provider would contend for org.freedesktop.secrets. */}}
+Enabled=false
 
 [GUI]
 ApplicationTheme=auto

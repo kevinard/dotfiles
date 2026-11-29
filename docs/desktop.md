@@ -1,28 +1,27 @@
 # Desktop controls and recovery
 
 Run `./setup` to install the home configuration and desktop dependencies, then log
-out and back in. `Super+Space` opens the shared desktop controls menu in either
-shell. Canopa opens its native Quick settings panel; the Waybar fallback uses Rofi.
-Canopa's launcher also exposes individual tools. No OCR action or Omarchy
-software bundle is added.
+out and back in. `Super+Space` opens Canopa's Quick settings panel. Canopa's
+launcher also exposes individual tools.
 
 | Control | Shortcut |
 | --- | --- |
-| Canopa applications | Super+D |
-| Canopa Files | Super+E |
-| Canopa Settings | Super+Ctrl+Comma |
-| Waybar clipboard history | Super+Ctrl+V |
-| Waybar emoji and symbols | Super+Ctrl+E |
-| Waybar calculator | Super+Ctrl+Q or Calculator key |
+| Applications | Super+D or Calculator key |
+| Quick settings | Super+Space |
+| Files | Super+E |
+| Settings | Super+Ctrl+Comma |
 | Audio settings | Super+Ctrl+A |
 | Bluetooth | Super+Ctrl+B |
 | Displays | Super+Ctrl+D |
 | Do Not Disturb | Super+Ctrl+Period |
 | Recover laptop display | Super+Ctrl+Shift+P |
 
-In Canopa, open Applications and enter `clip` for clipboard history, `emoji` or
-`symbol` for characters, or a calculation. The Calculator key also opens
-Applications. Clipboard recording can be enabled in Canopa Settings.
+In Applications, enter `clip` for clipboard history, `emoji` or `symbol` for
+characters, or a calculation. Enter `p name` to find a project under
+`projectPaths` (plus the dotfiles and nvim checkouts): the default action opens it
+in kitty with nvim, others open the folder or copy its path. Clipboard recording
+can be enabled in Canopa Settings. In Files, the **Create symlink** action links
+the selection beside itself.
 
 Brightness keys adjust the focused display: laptop backlight or connector-matched
 DDC/CI. Shift adjusts all active displays; Alt uses 1% steps. Ordinary steps are
@@ -36,17 +35,17 @@ topology cache manually.
 Volume keys use 5% steps; Alt uses 1%. Shift+Mute cycles available physical outputs
 and moves application streams, leaving DSP/EasyEffects routing alone.
 
-Do Not Disturb can be toggled from the desktop menu or its shortcut. The existing
-Waybar idle-only inhibitor remains available separately.
+Do Not Disturb can be toggled from Quick settings or its shortcut.
 
 The font aliases in `home/dot_config/fontconfig/fonts.conf` map `system-ui` to
 Inter and `ui-monospace` to the existing monospace preferences, headed by Atkinson
 Hyperlegible Mono. Existing serif, sans-serif and monospace selections are retained.
 
 Niri already handles the internal panel when the lid opens/closes. Canopa Settings
-owns its saved monitor/input includes; the Waybar fallback retains Kanshi dock layouts. No competing lid daemon is introduced. The recovery
-shortcut enables the internal connector, powers displays on, reloads Kanshi in the Waybar session and
-invalidates the DDC cache. It does not rewrite monitor configuration.
+owns the saved monitor and input includes and the dock layouts in
+`display-profiles.kdl`. The recovery shortcut enables the
+internal connector, powers displays on and invalidates the DDC cache. It does not
+rewrite monitor configuration.
 
 ## System policy
 
@@ -78,8 +77,7 @@ may be terminated to preserve responsiveness.
 
 Canopa's lock listener coordinates compositor lock readiness with logind; its
 Stasis supervisor owns automatic idle policy. Both use the protected session slice.
-The Waybar fallback uses Swayidle and Swaylock. Manual Canopa locking waits for
-readiness through the listener; fallback locking uses a protected scope.
+Manual locking waits for readiness through the listener.
 
 The NetworkManager wait-online drop-in sets `NM_ONLINE_TIMEOUT=10`. When offline,
 that wait fails after ten seconds instead of the default sixty. It is installed by
@@ -136,8 +134,7 @@ whole machine, including other users. No helper runs as root.
 
 The policy adjusts process priorities only; legacy CFS latency tuning and
 execsnoop/BPF monitoring are disabled. TLP retains power management. Niri,
-Xwayland Satellite, the Canopa shell/providers/notifications and the Waybar
-fallback use nice -3. Focused applications use nice 0, background applications
+Xwayland Satellite and the Canopa shell/providers/notifications use nice -3. Focused applications use nice 0, background applications
 nice 4, language servers such as `rust-analyzer` and `clangd` nice 0, and named
 compilers/build tools nice 5. These use normal `SCHED_OTHER` scheduling and
 best-effort I/O; development tools never use `SCHED_IDLE` or idle I/O.

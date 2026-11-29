@@ -5,7 +5,7 @@ boot security, work isolation, service onboarding and device retirement.
 
 This reference covers a new laptop/desktop, reinstall, or retiring a device.
 The default Arch installation is UEFI, LUKS2-encrypted Btrfs, normal + LTS UKIs,
-niri with Canopa or Waybar, an ordinary login password, and independent hardware
+Canopa on niri, an ordinary login password, and independent hardware
 SSH credentials. Enable Secure Boot after testing passphrase boot, then optionally
 add TPM2 + PIN with a reviewed measurement policy. Add password + Solo login/sudo
 only after testing root-password recovery.
@@ -75,28 +75,19 @@ If this checkout already exists, use it; do not clone over it or discard local
 changes. Replace the URL if using a different remote. Review the checkout/revision
 before executing it. This flow does not pipe downloaded scripts into a shell.
 
-On first use, `./setup` asks for identity, email and name, detects hardware, and
+On first use, `./setup` asks for email and name, detects hardware, and
 uses the defaults described in the quick guide. Hybrid GPUs need an extra choice.
 `./setup --customize` asks every question on first install and opens the config
 editor on an existing installation. GPG signing defaults to `no` until a
 signing key is available; SSH authentication does not configure Git signing.
 
-| Choice | Personal Arch | Work Arch |
-| --- | --- | --- |
-| `env` | `home` | `work` |
-| Desktop | niri + selected shell | niri + selected shell |
-| SSH agent | Managed OpenSSH agent | Managed OpenSSH agent |
-| Personal-only packages | Included | Excluded |
-| Hardware | Detected; hybrid GPU asks | Detected; hybrid GPU asks |
-
-For both identities on one machine, use separate Linux accounts and run setup as
-each account. `env` selects an identity; it does not isolate two identities within
-one account. Accounts still share kernel/root. Use a work VM or separate machine
+For two Git identities on one machine, use separate Linux accounts and run setup
+as each account. Accounts still share kernel/root. Use a VM or separate machine
 where stronger separation is required. Never copy a machine's complete chezmoi
 config onto another machine without reviewing hardware choices.
 
 `configure` initializes missing configuration, displays a diff, and with `--apply`
-installs dotfiles packages and applies files. The Canopa profile checks for the
+installs dotfiles packages and applies files. It checks for the
 existing desktop and compositor before applying, validates the shell startup
 configuration and sets up Canopa Greeter when there is no display manager.
 It stops at the first failed stage. Without `--apply`, it initializes choices and
@@ -120,7 +111,7 @@ chsh -s /usr/bin/zsh
 If setup enabled Canopa Greeter, reboot and sign in to **Canopa**. To switch
 an existing display manager, use `./setup login` followed by
 `./setup login --apply` and reboot. For TTY recovery, run `canopa-session`
-(`niri-session` for Waybar). See [the Canopa guide](../canopa.md). For an optional SDDM
+(`niri-session` for the plain recovery session). See [the Canopa guide](../canopa.md). For an optional SDDM
 graphical login, the simplest initial greeter uses SDDM's default X11 backend:
 
 ```sh

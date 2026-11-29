@@ -97,7 +97,14 @@ shell {
         module "clock" { format "{time}"; ui { padding 16 0; }; }
     }
     menus {
-        menu "Applications" show-icons=#true prompt="Search apps and files" { source "launcher"; }
+        menu "Applications" show-icons=#true prompt="Search apps and files" {
+            source "launcher" {
+                // `p name` opens a project in kitty + nvim.
+                extension "Projects" keyword="p" {
+                    argv "{{ joinPath .chezmoi.homeDir ".local/bin/launcher-projects" }}"
+                }
+            }
+        }
         menu "Log out?" prompt="Unsaved work may be lost" {
             item "Cancel" { open-bar-panel; }
             item "Log out" { command { argv "niri" "msg" "action" "quit" "--skip-confirmation"; }; }
@@ -110,6 +117,11 @@ shell {
             item "Cancel" { open-bar-panel; }
             item "Power off" { command { argv "systemctl" "poweroff"; }; }
         }
+    }
+}
+files {
+    action "make-symlink" name="Create symlink" command="{{ joinPath .chezmoi.homeDir ".local/bin/make-symlink" }} %F" icon="emblem-symbolic-link" {
+        selection min=1 files=#true directories=#true
     }
 }
 notifications {

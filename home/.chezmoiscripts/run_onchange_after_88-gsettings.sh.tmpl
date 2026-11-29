@@ -1,0 +1,11 @@
+#!/bin/sh
+# GTK3 apps on Wayland take theme, icons, font and cursor from GSettings, which
+# overrides gtk-3.0/settings.ini; Canopa's portal only publishes the appearance keys.
+# dconf keeps these, so this runs only when the chosen flavour changes.
+set -eu
+{{- $light := eq .themeFlavour "latte" }}
+gsettings set org.gnome.desktop.interface color-scheme {{ if $light }}default{{ else }}prefer-dark{{ end }}
+gsettings set org.gnome.desktop.interface gtk-theme Adwaita{{ if not $light }}-dark{{ end }}
+gsettings set org.gnome.desktop.interface icon-theme Papirus-{{ if $light }}Light{{ else }}Dark{{ end }}
+gsettings set org.gnome.desktop.interface font-name 'sans-serif 11'
+gsettings set org.gnome.desktop.interface cursor-theme Adwaita

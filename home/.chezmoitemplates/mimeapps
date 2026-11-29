@@ -1,6 +1,5 @@
-{{- $m := includeTemplate "machine" . | fromJson -}}
 [Added Associations]
-inode/directory={{ if eq $m.shell "canopa" }}org.canopa.Files.desktop{{ else }}thunar.desktop{{ end }};
+inode/directory=org.canopa.Files.desktop;
 application/pdf=org.pwmt.zathura.desktop;
 x-scheme-handler/http=firefox.desktop;
 x-scheme-handler/https=firefox.desktop;
@@ -15,15 +14,10 @@ application/x-extension-xht=firefox.desktop;
 image/jpeg=imv.desktop;
 application/x-php=nvim.desktop;
 image/png=imv.desktop;
-{{ if eq $m.shell "waybar" -}}
-application/zip=thunar.desktop;
-{{ end -}}
-{{ if eq .env "home" -}}
 x-scheme-handler/tg=org.telegram.desktop.desktop;
-{{ end -}}
 
 [Default Applications]
-inode/directory={{ if eq $m.shell "canopa" }}org.canopa.Files.desktop{{ else }}thunar.desktop{{ end }}
+inode/directory=org.canopa.Files.desktop
 application/pdf=org.pwmt.zathura.desktop
 x-scheme-handler/http=firefox.desktop
 x-scheme-handler/https=firefox.desktop
@@ -36,7 +30,5 @@ application/xhtml+xml=firefox.desktop
 application/x-extension-xhtml=firefox.desktop
 application/x-extension-xht=firefox.desktop
 image/jpeg=imv.desktop
-{{ if eq .env "home" -}}
 x-scheme-handler/tg=org.telegram.desktop.desktop
-{{ end -}}
 x-scheme-handler/file-line-column=augmented-open.desktop

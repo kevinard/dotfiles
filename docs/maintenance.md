@@ -23,18 +23,16 @@ their selected tool versions explicitly before removing those directories.
 
 Bat's four vendored themes come from `catppuccin/bat` commit
 `6810349b28055dce54076712fc05fc68da4b8ec0`. Font assets remain vendored. GTK uses
-installed Adwaita on Arch and the desktop's dark-style preference; Catppuccin remains
+installed Adwaita on Arch and the desktop's dark-style preference. Apply writes the
+GTK theme, Papirus icons, font and cursor to GSettings, which GTK3 reads on Wayland
+in place of `settings.ini`, whenever the flavour changes. Catppuccin remains
 selected for terminal, shell, Git, bat, tmux and niri. No downloaded script modifies
 root icon directories. Custom cursors were replaced by distribution-provided cursors
 to remove an unchecked latest-release dependency.
 
-The following desktop policies apply only to Arch. Cliphist retains 500 items and
-skips selections marked sensitive by wl-clipboard.
-This relies on the producer supplying that marker: manually verify KeePassXC copies
-never enter `cliphist list`. Clear old history with `cliphist wipe` if necessary;
-apply does not erase existing history. KeePassXC locks its database with the session
+The following desktop policies apply only to Arch. KeePassXC locks its database with the session
 and declines expired browser credentials. Niri hides the password database from
-captures and Canopa/Dunst banners from screencasts. Verify the chosen capture tool
+captures and Canopa banners from screencasts. Verify the chosen capture tool
 actually honors compositor capture restrictions.
 
 Firefox's speculative graphics/cache settings and tracking skip lists were removed
@@ -46,7 +44,7 @@ that came from the old user.js in `about:config`. Reset only deliberate old entr
 not every preference under those prefixes. Keep the old source revision as a checklist.
 Check `about:support` for actual video decoding and compositing before adding new tuning.
 
-Thunar's mutable window geometry is no longer replayed. KeePassXC still writes its
+KeePassXC writes its
 own preference file: close it before reviewing/applying changes and use
 `chezmoi diff`/`chezmoi merge` for intentional local preferences. Do not re-add runtime
 state indiscriminately. App configuration is separate from backups of its data.

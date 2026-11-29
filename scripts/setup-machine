@@ -55,14 +55,14 @@ def default_init_options(distro):
     options = ["--promptString", "GPG Key (no to disable)=no"]
     if distro == "arch":
         battery, cpu, gpu = hardware_defaults()
-        choices.update({"niri shell": "canopa", "CPU vendor": cpu,
+        choices.update({"CPU vendor": cpu,
                         "Power policy": "tlp" if battery else "none"})
         options += ["--promptBool", "Has a battery=" + str(battery).lower()]
         if gpu is not None:
             choices["GPU vendor (none keeps distribution defaults)"] = gpu
         else:
             print("Multiple GPU vendors detected; choose the driver group when prompted.")
-        print(f"Defaults: Canopa, mocha/lavender; CPU={cpu}, battery={battery}, GPU={gpu or 'ask'}.")
+        print(f"Defaults: mocha/lavender; CPU={cpu}, battery={battery}, GPU={gpu or 'ask'}.")
     for question, answer in choices.items():
         options += ["--promptChoice", question + "=" + answer]
     return options
@@ -70,7 +70,7 @@ def default_init_options(distro):
 
 # Choices added after a configuration was first saved; without them the machine
 # template silently falls back to generic defaults (for example no CPU microcode).
-HARDWARE_KEYS = ("desktopShell", "hasBattery", "cpuVendor", "gpuVendor", "powerManager")
+HARDWARE_KEYS = ("hasBattery", "cpuVendor", "gpuVendor", "powerManager")
 
 
 def missing_choices(config, distro):
@@ -136,31 +136,27 @@ def configure(args, distro):
         return
     data = json.loads(run(command + ["data", "--format=json"],
                           stdout=subprocess.PIPE, text=True).stdout)
-    canopa = data.get("desktopShell", "canopa") == "canopa"
-    if canopa:
-        required = ("/usr/bin/canopa", "/usr/bin/canopa-session", "/usr/bin/canopa-settings",
-                    "/usr/bin/canopa-shell", "/usr/lib/canopa/niri")
-        missing = [program for program in required if not shutil.which(program)]
-        if missing and args.skip_desktop_build:
-            print("Install the Canopa desktop and compositor before selecting Canopa at login.")
-        elif missing:
-            raise RuntimeError("install the Canopa desktop and compositor from your checkout or "
-                               f"existing packages first (missing {', '.join(missing)}; see docs/canopa.md)")
-        else:
-            print("Using the installed Canopa desktop.")
+    required = ("/usr/bin/canopa", "/usr/bin/canopa-session", "/usr/bin/canopa-settings",
+                "/usr/bin/canopa-shell", "/usr/lib/canopa/niri")
+    missing = [program for program in required if not shutil.which(program)]
+    if missing and args.skip_desktop_build:
+        print("Install the Canopa desktop and compositor before selecting Canopa at login.")
+    elif missing:
+        raise RuntimeError("install the Canopa desktop and compositor from your checkout or "
+                           f"existing packages first (missing {', '.join(missing)}; see docs/canopa.md)")
+    else:
+        print("Using the installed Canopa desktop.")
     run(command + ["apply"])
     if distro == "arch" and data.get("processScheduler", False):
         if args.skip_desktop_build:
             print("Scheduler helper build skipped; run scripts/install-system76-scheduler-niri before starting niri.")
         else:
             run([REPO / "scripts/install-system76-scheduler-niri"])
-    if canopa and not args.skip_desktop_build:
+    if not args.skip_desktop_build:
         config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
         check_canopa_session(config_home)
         run([REPO / "scripts/provision-canopa-login", "--apply", "--if-unconfigured"])
     print("Configuration applied.")
-    if not canopa:
-        print("Log out and back in to start the updated desktop session.")
     print("Optional: ./setup ssh to save your Solos' SSH keys. ./setup --help lists other actions.")
 
 

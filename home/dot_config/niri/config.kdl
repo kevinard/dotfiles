@@ -1,11 +1,10 @@
-// This config is in the KDL format: https://kdl.dev
-// "/-" comments out the following node.
-// Check the wiki for a full description of the configuration:
-// https://github.com/YaLTeR/niri/wiki/Configuration:-Introduction
+// Plain niri recovery session. Canopa reads ~/.config/canopa/niri.kdl instead;
+// both share Canopa's input and display preferences and the files below.
+// https://yalter.github.io/niri/Configuration:-Introduction
 
-include "inputs.kdl"
-include "outputs.kdl"
-// include "workspaces.kdl"
+include "../canopa/niri-input.kdl"
+include "../canopa/niri-displays.kdl"
+include "../canopa/niri-custom.kdl"
 include "layout.kdl"
 include "animations.kdl"
 include "misc.kdl"

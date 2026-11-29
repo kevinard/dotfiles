@@ -90,12 +90,6 @@ class Brightness(unittest.TestCase):
 
 
 class Notifications(unittest.TestCase):
-    def test_sensitive_clipboard_never_calls_cliphist(self):
-        result = subprocess.run(["/bin/sh", str(BIN / "executable_clipboard-store")],
-                                env={"CLIPBOARD_STATE": "sensitive", "PATH": "/nonexistent"},
-                                input="password", text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-
     def test_unmuted_volume_and_argument_forwarding(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -123,27 +117,35 @@ class Notifications(unittest.TestCase):
 
 
 class ProjectLauncher(unittest.TestCase):
-    def test_space_and_shell_metacharacters_are_passed_as_one_argument(self):
+    """The Canopa launcher extension, driven through its stdin/stdout protocol."""
+
+    def search(self, root, query):
+        config = root / "chezmoi.json"
+        config.write_text(json.dumps({"data": {"projectPaths": [str(root / "projects")]}}))
+        rendered = subprocess.run(["chezmoi", "--config", str(config), "--source", str(REPO / "home"),
+                                   "execute-template", "--file", str(BIN / "executable_launcher-projects.tmpl")],
+                                  text=True, capture_output=True, check=True).stdout
+        request = json.dumps({"protocol_version": 1, "query": query, "limit": 20})
+        response = subprocess.run([sys.executable, "-I", "-c", rendered], input=request,
+                                  text=True, capture_output=True, check=True).stdout
+        return json.loads(response)["results"]
+
+    def test_project_path_is_one_literal_launch_argument(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            project = root / "project with spaces; echo unwanted"
-            project.mkdir()
-            config = root / "chezmoi.json"
-            config.write_text(json.dumps({"data": {"projectPaths": [str(root)]}}))
-            rendered = subprocess.run(["chezmoi", "--config", str(config), "--source", str(REPO / "home"),
-                                       "execute-template", "--file", str(REPO / "home/dot_config/rofi/scripts/executable_projects.py.tmpl")],
-                                      text=True, capture_output=True, check=True).stdout
-            script = root / "projects.py"
-            script.write_text(rendered)
-            loader = importlib.machinery.SourceFileLoader("projects", str(script))
-            spec = importlib.util.spec_from_loader(loader.name, loader)
-            module = importlib.util.module_from_spec(spec)
-            loader.exec_module(module)
-            with patch.dict(os.environ, {"ROFI_RETV": "1"}), patch.object(module.sys, "argv", ["projects.py", str(project)]), \
-                    patch.object(module.subprocess, "Popen") as launch:
-                module.main()
-            self.assertEqual(launch.call_args.args[0], ["kitty", "--directory", str(project), "nvim"])
-            self.assertNotIn("shell", launch.call_args.kwargs)
+            project = root / "projects/project with spaces; echo unwanted"
+            project.mkdir(parents=True)
+            [result] = self.search(root, "with spaces")
+            self.assertEqual(result["actions"][0]["action"],
+                             {"type": "launch", "argv": ["kitty", "--directory", str(project), "nvim"]})
+
+    def test_prefix_matches_rank_first(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in ("my-canopa-fork", "canopa", ".canopa-hidden"):
+                (root / "projects" / name).mkdir(parents=True)
+            self.assertEqual([result["label"] for result in self.search(root, "Canopa")],
+                             ["canopa", "my-canopa-fork"])
 
 
 if __name__ == "__main__":

@@ -1,10 +1,9 @@
 # Canopa desktop
 
-`desktopShell = "canopa"` uses the installed Canopa desktop and compositor.
+The dotfiles use the installed Canopa desktop and compositor.
 Run `./setup --preview` and then `./setup` to apply the dotfiles. Setup checks the
 configuration and the user units that start the shell. On a machine without a
-display manager, it also configures Canopa Greeter for the next boot. Set
-`desktopShell = "waybar"` for the ordinary Niri/Waybar session.
+display manager, it also configures Canopa Greeter for the next boot.
 
 If you already built Arch packages, install the matching `canopa` and
 `canopa-compositor` package files together with `sudo pacman -U`. Include the
@@ -33,9 +32,17 @@ the shared Niri bindings. Quick settings includes the wallpaper
 picker, Files, Settings, keep-awake, media, sound, Wi-Fi, notification center and
 session controls. Logout, reboot and shutdown require a menu confirmation.
 Directories open in Canopa Files. Bluetooth opens Blueman. The Applications
-launcher supports `clip`, `emoji`, `symbol` and calculations. If your
-`Applications` menu still uses `source "installed-apps"`, change that line to
-`source "launcher"` in `~/.config/canopa/config.kdl` to enable those features.
+launcher supports `clip`, `emoji`, `symbol`, calculations and `p` for projects (see [desktop controls](desktop.md)).
+Files has a **Create symlink** custom action.
+
+`config.kdl` is only seeded when missing. To add the projects extension to an
+existing one, replace the `Applications` menu's source with:
+
+```kdl
+source "launcher" {
+    extension "Projects" keyword="p" { argv "/home/YOU/.local/bin/launcher-projects"; }
+}
+```
 
 The packaged target starts its companions after compositor readiness. A compositor
 wrapper reads the managed `.profile` and imports the desktop environment into
@@ -48,10 +55,12 @@ idle controller should run in a session.
 
 Setup seeds `config.kdl`, `niri.kdl`, the display, input and custom includes, and
 `stasis.rune` only when they are missing. Settings owns the saved display and
-input preferences. The dotfiles' initial `niri.kdl` includes the shared Niri
+input preferences. The seeded `display-profiles.kdl` carries the former Kanshi dock
+layouts and switches to a matching one automatically on hotplug. Its monitor names
+were converted from Kanshi's; check them against `canopa-settings outputs`. The dotfiles' initial `niri.kdl` includes the shared Niri
 layout, animations, bindings, rules and startup applications. Additional device
-options belong in `niri-custom.kdl`. The Waybar profile uses Kanshi, Swayidle,
-Thunar and Hyprpolkitagent.
+options belong in `niri-custom.kdl`. `~/.config/niri/config.kdl` reuses the input,
+display and custom includes for a plain niri recovery session.
 
 Stasis is optional. See `docs/idle.md` in the Canopa checkout if you want automatic
 idle locking and suspend. The initial policy locks after
@@ -60,7 +69,7 @@ later. Battery waits are two minutes, 30 seconds and five minutes. These waits a
 sequential. Change them in Settings. Canopa starts its own Stasis supervisor.
 Manual locking is available with or without Stasis.
 
-The Canopa profile sets `pinentry-program ~/.local/bin/desktop-pinentry` in
+The dotfiles set `pinentry-program ~/.local/bin/desktop-pinentry` in
 `~/.config/gnupg/gpg-agent.conf`: Canopa pinentry in a graphical session,
 `pinentry-curses` over SSH or on a TTY. On an existing install with `~/.gnupg`, stop
 GnuPG with `gpgconf --kill all` and move that directory to `~/.config/gnupg`
@@ -127,13 +136,11 @@ a GnuPG prompt, file opening and portal screencasting on the actual machine.
 
 For a session configuration failure, preserve the affected include and restore
 it from the source or a known working copy. `canopa-settings init-session` recreates
-missing preference files without replacing existing ones. The ordinary Niri
-session and TTY remain recovery routes. A crashed locker does not unlock a session.
+missing preference files without replacing existing ones. The plain Niri session
+(no shell, notifications or idle policy) and a TTY remain recovery routes. A crashed locker does not unlock a session.
 For package rollback, retain/install the previous matching Canopa desktop and
 compositor packages with `pacman -U`; restore compatible state/configuration from
-backups as necessary. Selecting Waybar in chezmoi and reapplying selects the fallback
-services for the next ordinary Niri login; it does not uninstall Canopa packages or
-undo the separately selected login manager.
+backups as necessary.
 
 The offline dotfiles suite validates rendered profiles and migration boundaries.
 It does not install packages, change display managers, authenticate host users,

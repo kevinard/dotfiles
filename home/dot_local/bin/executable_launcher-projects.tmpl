@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Canopa launcher extension: find project folders and open them in kitty + nvim.
+
+Configured in ~/.config/canopa/config.kdl under the Applications `source "launcher"`
+with keyword "p". Reads one protocol v1 request on stdin, writes one response line.
+"""
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+{{- $paths := get . "projectPaths" -}}
+{{- if not $paths }}{{ $paths = regexSplit "\\s+" (get . "projectsPaths" | default "") -1 }}{{ end }}
+ROOTS = json.loads({{ $paths | toJson | quote }})
+PINNED = {"dotfiles": {{ .chezmoi.workingTree | quote }},
+          "nvim": {{ joinPath .chezmoi.homeDir ".config/nvim" | quote }}}
+
+
+def projects():
+    """Pinned folders, then the immediate subfolders of each project root."""
+    entries = dict(PINNED)
+    for root in filter(None, ROOTS):
+        parent = Path(root).expanduser()
+        if parent.is_dir():
+            for child in sorted(parent.iterdir()):
+                if child.is_dir() and not child.name.startswith("."):
+                    entries.setdefault(str(child), str(child))
+    return entries
+
+
+def search(query, limit):
+    """Matching projects, names starting with the query first."""
+    needle = query.strip().casefold()
+    matches = [(label, path) for label, path in projects().items()
+               if needle in Path(label).name.casefold()]
+    matches.sort(key=lambda match: not Path(match[0]).name.casefold().startswith(needle))
+    return matches[:limit], len(matches) > limit
+
+
+def result(label, path):
+    return {
+        "id": hashlib.sha256(path.encode()).hexdigest(),
+        "label": Path(label).name,
+        "description": path,
+        "icon": "folder-development",
+        "actions": [
+            {"label": "Open in editor",
+             "action": {"type": "launch", "argv": ["kitty", "--directory", path, "nvim"]}},
+            {"label": "Open folder", "action": {"type": "open", "path": path}},
+            {"label": "Copy path", "action": {"type": "copy", "text": path}},
+        ],
+    }
+
+
+def main():
+    request = json.loads(sys.stdin.buffer.readline(4096))
+    if request.get("protocol_version") != 1:
+        raise ValueError("unsupported launcher protocol")
+    matches, more = search(request["query"], min(int(request["limit"]), 20))
+    print(json.dumps({"protocol_version": 1, "more": more,
+                      "results": [result(label, path) for label, path in matches]}))
+
+
+if __name__ == "__main__":
+    main()

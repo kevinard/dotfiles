@@ -42,8 +42,8 @@ def validate_file(path, contents):
         ET.fromstring(contents)
     if path.suffix == ".desktop" and shutil.which("desktop-file-validate"):
         run(["desktop-file-validate", str(path)])
-    if path.suffix == ".json" or path.name == "config.jsonc":
-        json.loads(contents) # Deliberately keep the managed Waybar files strict JSON.
+    if path.suffix == ".json":
+        json.loads(contents)
 
 
 def check_profile(fixture, source, work):
@@ -74,22 +74,14 @@ def check_profile(fixture, source, work):
         manifests.update(tomllib.loads(run(command + ["execute-template", "--file", str(manifest)])))
     arch = data["chezmoi"]["osRelease"]["id"] == "arch"
     desktop = "niri" if arch else "none"
-    shell = data.get("desktopShell", "canopa") if arch else "none"
     units = ".config/systemd/user/"
     scheduler = data.get("processScheduler", False)
     assert (units + "system76-scheduler-niri.service" in rendered) == scheduler
     # The Rust binary is installed from a pinned fork, outside chezmoi's files.
     assert ".local/bin/system76-scheduler-niri" not in rendered
-    assert (units + "swayidle.service" in rendered) == (shell == "waybar")
     assert units + "canopa-shell.service" not in rendered # Owned by the system package.
-    assert (units + "canopa-session.target.d/50-dotfiles.conf" in rendered) == (shell == "canopa")
-    assert (units + "waybar.service" in rendered) == (shell == "waybar")
-    for path in (".config/rofi/config.rasi", ".config/Thunar/uca.xml", ".config/xfce4/helpers.rc",
-                 ".config/xdg-desktop-portal/niri-portals.conf",
-                 units + "cliphist@.service"):
-        assert (path in rendered) == (shell == "waybar"), path
-    pinentry = (str(work / "home/.local/bin/desktop-pinentry") if shell == "canopa"
-                else "/usr/bin/pinentry")
+    assert (units + "canopa-session.target.d/50-dotfiles.conf" in rendered) == arch
+    pinentry = str(work / "home/.local/bin/desktop-pinentry")
     assert ".gnupg" not in rendered
     assert ".config/gnupg/scdaemon.conf" in rendered
     agent_config = rendered[".config/gnupg/gpg-agent.conf"]["contents"]
@@ -107,10 +99,10 @@ def check_profile(fixture, source, work):
         assert f"IdentityFile ~/.ssh/{name}\n" in ssh_config, name
     askpass = ".local/bin/canopa-ssh-askpass"
     ssh_agent = rendered.get(units + "ssh-agent.service.d/50-dotfiles.conf", {}).get("contents", "")
-    assert ("ExecStart" not in ssh_agent) and ((ssh_agent != "") == (shell == "canopa"))
-    assert (askpass in rendered) == (shell == "canopa")
-    assert ("SSH_ASKPASS_REQUIRE=" in rendered[".profile"]["contents"]) == (shell == "canopa")
-    assert ("Environment=SSH_ASKPASS=%h/" + askpass in ssh_agent) == (shell == "canopa")
+    assert ("ExecStart" not in ssh_agent) and ((ssh_agent != "") == arch)
+    assert (askpass in rendered) == arch
+    assert ("SSH_ASKPASS_REQUIRE=" in rendered[".profile"]["contents"]) == arch
+    assert ("Environment=SSH_ASKPASS=%h/" + askpass in ssh_agent) == arch
     assert not any("hyprland" in name or "sway-session" in name for name in rendered)
     for name in ("startpage.service", "startpage-work.service"):
         if units + name in rendered:
@@ -123,37 +115,25 @@ def check_profile(fixture, source, work):
         # sudo is requested only for system units that are not enabled yet.
         sudo_lines = [line.strip() for line in script.splitlines() if line.strip().startswith("sudo ")]
         assert sudo_lines == ['sudo systemctl enable "${pending[@]}"'], sudo_lines
-        if shell == "canopa":
-            assert 'rm -f -- "$unit_dir"/{cliphist@,kanshi,swayidle,thunar,waybar}.service' in script
-        assert ("systemctl --user add-wants niri.service system76-scheduler-niri.service" in script) == (scheduler and shell == "waybar")
-        if shell == "canopa":
-            wants = rendered[units + "canopa-session.target.d/50-dotfiles.conf"]["contents"]
-            assert ("system76-scheduler-niri.service" in wants) == scheduler
-            assert "cliphist" not in wants
-            assert "org.canopa.Files.desktop" in rendered[".config/mimeapps.list"]["contents"]
-            assert "thunar.desktop" not in rendered[".config/mimeapps.list"]["contents"]
+        assert "add-wants niri.service" not in script
+        wants = rendered[units + "canopa-session.target.d/50-dotfiles.conf"]["contents"]
+        assert ("system76-scheduler-niri.service" in wants) == scheduler
+        assert "org.canopa.Files.desktop" in rendered[".config/mimeapps.list"]["contents"]
         installed = set()
         for line in package_script.splitlines():
             if line.startswith("sudo pacman -Syu --needed "):
                 installed.update(shlex.split(line)[4:])
         assert {"pam-u2f", "libfido2"} <= installed
         assert ("system76-scheduler" in installed) == scheduler
-        fallback_packages = {"thunar", "rofi", "xdg-desktop-portal-gnome", "sddm",
-                             "hyprpolkitagent", "swayidle", "swaylock", "cliphist", "wdisplays"}
-        if shell == "waybar":
-            assert fallback_packages <= installed
-        else:
-            assert installed.isdisjoint(fallback_packages | {"clang", "cmake", "greetd", "cage", "meson"})
+        assert {"oo7", "niri"} <= installed
+        assert installed.isdisjoint({"waybar", "rofi", "thunar", "sddm", "clang", "cmake", "greetd", "cage", "meson"})
         assert ("rustup" in installed) == scheduler
-        if data["env"] == "work":
-            assert "telegram-desktop" not in installed
     if desktop == "niri" and shutil.which("niri"):
         run(["niri", "validate", "--config", str(destination / ".config/niri/config.kdl")])
-        if shell == "canopa":
-            run(["niri", "validate", "--config", str(destination / ".config/canopa/niri.kdl")])
-    if shell == "canopa" and shutil.which("canopa"):
+        run(["niri", "validate", "--config", str(destination / ".config/canopa/niri.kdl")])
+    if arch and shutil.which("canopa"):
         run(["canopa", "config", "check", "--file", str(destination / ".config/canopa/config.kdl")])
-    if shell == "canopa" and shutil.which("canopa-settings") and shutil.which("niri"):
+    if arch and shutil.which("canopa-settings") and shutil.which("niri"):
         run(["canopa-settings", "check", "--directory", str(destination / ".config/canopa")])
     profile = destination / ".profile"
     # Exercise .profile under all supported shells, not just their parsers.
@@ -172,7 +152,6 @@ def check_profile(fixture, source, work):
     assert 'bindkey "${terminfo[kcuu1]}" history-substring-search-up' in rendered[".config/zsh/oh-my-zshrc.zsh"]["contents"]
     # The init template must also produce valid TOML from these complete choices.
     init_data = dict(data)
-    init_data.setdefault("desktopShell", shell)
     init_data.setdefault("hasBattery", True)
     init_data.setdefault("cpuVendor", "intel")
     init_data.setdefault("gpuVendor", "intel")
@@ -181,10 +160,10 @@ def check_profile(fixture, source, work):
     saved = tomllib.loads(run(command + ["execute-template", "--init", "--file", str(source / ".chezmoi.toml.tmpl")]))
     assert saved["data"]["processScheduler"] == scheduler
     # Simulated prompts are keyed by their displayed question, not the data key.
-    choices = {"Identity": data["env"], "Catppuccin flavour": data["themeFlavour"],
+    choices = {"Catppuccin flavour": data["themeFlavour"],
                "Catppuccin accent": data["themeColor"]}
     if arch:
-        choices.update({"niri shell": shell, "CPU vendor": "intel",
+        choices.update({"CPU vendor": "intel",
                         "GPU vendor (none keeps distribution defaults)": "intel",
                         "Power policy": "tlp"})
     prompts = ["execute-template", "--init", "--file", str(source / ".chezmoi.toml.tmpl")]
@@ -197,14 +176,13 @@ def check_profile(fixture, source, work):
         prompts.extend(["--promptBool", "Has a battery=" + str(data.get("hasBattery", True)).lower()])
     override.write_text(json.dumps({"chezmoi": data["chezmoi"]}))
     fresh = tomllib.loads(run(command + prompts))["data"]
-    assert "desktop" not in fresh
+    assert not {"desktop", "desktopShell"} & fresh.keys()
     if arch:
-        assert fresh["desktopShell"] == shell
         assert fresh["hasBattery"] == data.get("hasBattery", True)
         assert fresh["processScheduler"] is False
     else:
-        assert not {"desktopShell", "hasBattery", "cpuVendor", "gpuVendor", "powerManager"} & fresh.keys()
-    assert fresh["env"] == data["env"] and fresh["email"] == "test@example.test"
+        assert not {"hasBattery", "cpuVendor", "gpuVendor", "powerManager"} & fresh.keys()
+    assert "env" not in fresh and fresh["email"] == "test@example.test"
     print(f"PASS {fixture.stem}: {len(rendered)} targets")
 
 

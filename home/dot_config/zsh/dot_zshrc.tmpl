@@ -51,13 +51,6 @@ alias cat='bat --paging=never'
 alias rg="rg --hyperlink-format=file-line-column://{path}:{line}:{column}"
 alias fournill="ledger --file ~/fournill/ledger/main.journal"
 
-{{- if eq .env "work" }}
-[[ -r "$SCALINGO_HOME/tools-and-hacks/zsh/scalingo" ]] && source "$SCALINGO_HOME/tools-and-hacks/zsh/scalingo"
-# eval "$(rbenv init -)"
-
-alias ans="source $HOME/.local/venv/ansible/bin/activate"
-{{- end }}
-
 alias wget="wget --hsts-file=${XDG_DATA_HOME:-$HOME/.local/share}/wget-hsts"
 if (( $+commands[mise] )); then eval "$(mise activate zsh)"; fi
 if [[ -t 0 ]] && (( $+commands[gpg-connect-agent] )); then

@@ -16,10 +16,31 @@
 .local/share/applications/chromium.desktop
 .local/share/applications/code.desktop
 .local/bin/color-picker
-{{ if eq (includeTemplate "machine" . | fromJson).shell "waybar" }}
-.config/waybar/old_style.css
-.config/rofi/themes/powermenu.old.rasi
-.config/rofi/scripts/wifimenu.sh
-.config/rofi/scripts/projects.sh
-{{ end }}
+# Retired Waybar desktop; Canopa replaces these.
+.config/waybar
+.config/rofi
+.config/rofimoji.rc
+.config/swappy/config
+.config/cliphist/config
+.config/kanshi/config
+.config/Thunar/uca.xml
+.config/xfce4/helpers.rc
+.config/xfce4/xfconf/xfce-perchannel-xml/thunar.xml
+.config/xfce4/xfconf/xfce-perchannel-xml/thunar-volman.xml
+.config/autostart/dotfiles-preferences.desktop
+.config/xdg-desktop-portal/niri-portals.conf
+.config/desktop/config.json
+.config/niri/inputs.kdl
+.config/niri/outputs.kdl
+.config/systemd/user/cliphist@.service
+.config/systemd/user/kanshi.service
+.config/systemd/user/swayidle.service
+.config/systemd/user/thunar.service
+.config/systemd/user/waybar.service
+.config/systemd/user/dunst.service.d
+.config/systemd/user/hyprpolkitagent.service.d
+.local/bin/clipboard-store
+.local/bin/import-gsettings
+# A leftover KeePassXC activation file would shadow oo7 as the Secret Service.
+.local/share/dbus-1/services/org.freedesktop.secrets.service
 {{ end -}}

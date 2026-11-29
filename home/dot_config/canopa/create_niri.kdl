@@ -1,4 +1,5 @@
 // Initial dotfiles layout. Settings owns the separate input and display files.
+// ~/.config/niri/config.kdl reuses them for the plain niri recovery session.
 include "niri-input.kdl"
 include "niri-displays.kdl"
 include "niri-custom.kdl"

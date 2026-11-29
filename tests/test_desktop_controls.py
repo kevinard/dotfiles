@@ -1,5 +1,4 @@
 """Desktop behavior with fake devices/daemons; never change the running session."""
-import configparser
 from contextlib import contextmanager, redirect_stdout
 import importlib.machinery
 import importlib.util
@@ -7,7 +6,6 @@ import io
 import json
 import os
 from pathlib import Path
-import shlex
 import shutil
 import subprocess
 import tempfile
@@ -109,23 +107,7 @@ class ScopedCommands(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.log = self.root / "commands.jsonl"
         self.environment = os.environ | {"PATH": str(self.root) + ":/usr/bin:/bin", "COMMAND_LOG": str(self.log)}
-        self.environment.pop("CANOPA_SESSION", None)
-        self.stub("systemd-run", '''
-import os, sys
-record("systemd-run")
-if os.environ.get("SCOPE_FAIL") == "1":
-    sys.exit(1)
-if os.environ.get("RECORD_ONLY") == "1":
-    sys.exit(0)
-argv = sys.argv[sys.argv.index("--") + 1:]
-os.execvp(argv[0], argv)
-''')
-        self.stub("swaylock", '''
-import os, sys
-record("swaylock")
-sys.exit(int(os.environ.get("LOCK_EXIT", "0")))
-''')
-        self.stub("systemctl", 'record("systemctl")\n')
+        self.stub("systemd-run", 'record("systemd-run")\n')
 
     def stub(self, name, body):
         executable = self.root / name
@@ -140,43 +122,10 @@ def record(name):
     def calls(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
 
-    def test_scope_failure_falls_back_to_direct_locking(self):
-        result = subprocess.run(["/bin/sh", str(REPO / "home/dot_local/bin/executable_desktop-lock")],
-                                env=self.environment | {"SCOPE_FAIL": "1"}, text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([call["program"] for call in self.calls()], ["systemd-run", "swaylock"])
-        self.assertEqual(self.calls()[-1]["args"], ["-f"])
-
-    def test_successful_scoped_lock_does_not_start_a_second_locker(self):
-        result = subprocess.run(["/bin/sh", str(REPO / "home/dot_local/bin/executable_desktop-lock")],
-                                env=self.environment, text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([call["program"] for call in self.calls()], ["systemd-run", "swaylock"])
-
-    def test_power_menu_does_not_suspend_if_both_lock_attempts_fail(self):
-        locker = self.root / "desktop-lock"
-        shutil.copy2(REPO / "home/dot_local/bin/executable_desktop-lock", locker)
-        locker.chmod(0o755)
-        result = subprocess.run(["/bin/sh", str(REPO / "home/dot_config/rofi/scripts/executable_powermenu.sh"), "Suspend"],
-                                env=self.environment | {"SCOPE_FAIL": "1", "LOCK_EXIT": "7", "ROFI_RETV": "1"},
-                                text=True, capture_output=True)
-        self.assertEqual(result.returncode, 7, result.stderr)
-        self.assertNotIn("systemctl", [call["program"] for call in self.calls()])
-
-    def test_before_sleep_locks_without_contacting_the_user_manager(self):
-        service = configparser.ConfigParser(interpolation=None)
-        service.read(REPO / "home/dot_config/systemd/user/swayidle.service")
-        argv = shlex.split(service["Service"]["ExecStart"])
-        handler = argv[argv.index("before-sleep") + 1]
-        result = subprocess.run(["/bin/sh", "-c", handler], env=self.environment | {"SCOPE_FAIL": "1"},
-                                text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls(), [{"program": "swaylock", "args": ["-f"]}])
-
     def test_application_arguments_remain_literal(self):
         arguments = ["example-app", "/tmp/project ${HOME} with spaces", "$USER", "$(not-executed)", "semi;colon"]
         result = subprocess.run(["/bin/sh", str(REPO / "home/dot_local/bin/executable_desktop-launch"), *arguments],
-                                env=self.environment | {"RECORD_ONLY": "1"}, text=True, capture_output=True)
+                                env=self.environment, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         scope = self.calls()[0]["args"]
         separator = scope.index("--")
@@ -185,19 +134,9 @@ def record(name):
 
 
 class DesktopControls(unittest.TestCase):
-    def test_canopa_menu_opens_native_quick_settings(self):
+    def test_display_recovery_powers_on_the_internal_panel(self):
         desktop = load("desktop-control")
-        with patch.object(desktop, "config", return_value={"notificationBackend": "canopa"}), \
-                patch.object(desktop, "command") as commands, \
-                patch.object(desktop.subprocess, "run") as rofi:
-            desktop.menu()
-        commands.assert_called_once_with(["canopa-shell", "--toggle-panel"])
-        rofi.assert_not_called()
-
-    def test_canopa_display_recovery_does_not_start_a_competing_layout_daemon(self):
-        desktop = load("desktop-control")
-        with patch.object(desktop, "config", return_value={"notificationBackend": "canopa"}), \
-                patch.object(desktop, "command", side_effect=['{"eDP-1": {}}', "", "", ""]) as commands:
+        with patch.object(desktop, "command", side_effect=['{"eDP-1": {}}', "", "", ""]) as commands:
             desktop.recover_displays()
         self.assertEqual([call.args[0] for call in commands.call_args_list], [
             ["niri", "msg", "--json", "outputs"], ["niri", "msg", "output", "eDP-1", "on"],
@@ -206,29 +145,10 @@ class DesktopControls(unittest.TestCase):
     def test_canopa_uses_its_pinned_control_socket_and_on_off_responses(self):
         desktop = load("desktop-control")
         with patch.dict(os.environ, {"XDG_RUNTIME_DIR": "/tmp/test-runtime"}), \
-                patch.object(desktop, "config", return_value={"notificationBackend": "canopa"}), \
                 patch.object(desktop, "command", return_value="on") as commands:
             self.assertTrue(desktop.dnd(True))
         self.assertEqual(commands.call_args.args[0], ["canopa-notify", "ctl", "--socket",
                          "/tmp/test-runtime/canopa-notify/control.sock", "dnd", "on"])
-
-    def test_cancelled_clipboard_selection_never_overwrites_clipboard(self):
-        desktop = load("desktop-control")
-        with patch.object(desktop, "command", return_value="1\ttext"), \
-                patch.object(desktop.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "")) as commands:
-            desktop.clipboard()
-        self.assertEqual(commands.call_count, 1)
-
-    def test_binary_clipboard_selection_is_copied_without_text_decoding(self):
-        desktop = load("desktop-control")
-        data = b"\x89PNG\r\n\x00\xff"
-        with patch.dict(os.environ, {"ROFI_RETV": "1"}), \
-                patch.object(desktop.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, data)) as commands:
-            desktop.clipboard_mode("123\t[[ binary data png ]]")
-        copy = commands.call_args_list[-1]
-        self.assertEqual(copy.args[0], ["wl-copy"])
-        self.assertEqual(copy.kwargs["input"], data)
-
 
 class SnapshotRecovery(unittest.TestCase):
     def setUp(self):

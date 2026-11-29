@@ -121,6 +121,7 @@ packages:
     - blueman
     - yazi
     - libreoffice-fresh
+    - telegram-desktop
     - ethtool
     - smartmontools
     - htop
@@ -141,6 +142,7 @@ packages:
     - curl
     - python
     - libnotify
+    - libpulse # pactl for audio-control
     - pinentry
     - mise
     - tmux
@@ -149,45 +151,9 @@ packages:
     - adwaita-icon-theme
     - adwaita-cursors
     - xwayland-satellite
-    waybar:
-    - xdg-desktop-portal-gnome
-    - xdg-desktop-portal-gtk
-    - thunar
-    - thunar-archive-plugin
-    - xarchiver
-    - thunar-volman
-    - catfish
-    - tumbler
-    - ffmpegthumbnailer
-    - webp-pixbuf-loader
-    - libgsf
-    - kanshi
-    - grim
-    - slurp
-    - wl-clipboard
-    - hyprpolkitagent
-    - sddm
-    - rofi
-    - niri
-    - nwg-look
-    - qt5ct
-    - qt6ct
-    - wev
-    - cliphist
-    - rofi-calc
-    - rofimoji
-    - wtype
-    - wdisplays
-    - swayidle
-    - swaylock
-    - libpulse
-    - waybar
-    - dunst
-    - python-gobject
-    canopa:
+    - niri # niri msg for desktop scripts; also the plain recovery session
+    - wev # find XKB key names for bindings
     - oo7 # Secret Service provider; canopa-oo7 adds the login unlock
-    personal:
-    - telegram-desktop
     tlp:
     - tlp
     native:

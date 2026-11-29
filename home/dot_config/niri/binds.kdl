@@ -1,4 +1,3 @@
-{{- $m := includeTemplate "machine" . | fromJson -}}
 binds {
     // Keys consist of modifiers separated by + signs, followed by an XKB key name
     // in the end. To find an XKB name for a particular key, you may use a program
@@ -16,22 +15,12 @@ binds {
 
     // Suggested binds for running programs: terminal, app launcher, screen locker.
     Mod+Return hotkey-overlay-title="Open a Terminal: kitty" { spawn "kitty"; }
-{{ if eq $m.shell "canopa" }}
     Mod+D repeat=false hotkey-overlay-title="Applications" { spawn "canopa-shell" "--toggle-menu" "Applications"; }
     Mod+E repeat=false hotkey-overlay-title="Files" { spawn "canopa-files"; }
     Mod+Ctrl+Comma repeat=false hotkey-overlay-title="Settings" { spawn "canopa-settings"; }
     Mod+Ctrl+D repeat=false hotkey-overlay-title="Displays" { spawn "canopa-settings" "--page" "displays"; }
     XF86Calculator repeat=false hotkey-overlay-title="Applications and calculator" { spawn "canopa-shell" "--toggle-menu" "Applications"; }
-{{ else }}
-    Mod+D repeat=false hotkey-overlay-title="Applications" { spawn "rofi" "-show" "drun"; }
-    Mod+Shift+D { spawn "rofi" "-show" "drun"; }
-    Mod+Ctrl+V repeat=false hotkey-overlay-title="Clipboard history" { spawn "desktop-control" "clipboard"; }
-    Mod+Ctrl+E repeat=false hotkey-overlay-title="Emoji and symbols" { spawn "rofimoji"; }
-    Mod+Ctrl+Q repeat=false hotkey-overlay-title="Calculator" { spawn "rofi" "-show" "calc" "-modi" "calc" "-no-show-match" "-no-sort"; }
-    Mod+Ctrl+D repeat=false hotkey-overlay-title="Displays" { spawn "wdisplays"; }
-    XF86Calculator repeat=false { spawn "rofi" "-show" "calc" "-modi" "calc" "-no-show-match" "-no-sort"; }
-{{ end }}
-    Mod+Space repeat=false hotkey-overlay-title="Desktop controls" { spawn "desktop-control" "menu"; }
+    Mod+Space repeat=false hotkey-overlay-title="Quick settings" { spawn "canopa-shell" "--toggle-panel"; }
     Mod+Ctrl+A repeat=false hotkey-overlay-title="Audio settings" { spawn "pavucontrol"; }
     Mod+Ctrl+B repeat=false hotkey-overlay-title="Bluetooth" { spawn "blueman-manager"; }
     Mod+Ctrl+Period repeat=false hotkey-overlay-title="Do Not Disturb" { spawn "desktop-control" "dnd" "toggle"; }

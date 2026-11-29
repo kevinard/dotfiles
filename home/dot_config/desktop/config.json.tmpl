@@ -1,4 +1,0 @@
-{{- $m := includeTemplate "machine" . | fromJson -}}
-{
-  "notificationBackend": {{ $m.shell | toJson }}
-}

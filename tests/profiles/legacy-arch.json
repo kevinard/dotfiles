@@ -1,5 +1,4 @@
 {
-  "env": "home",
   "email": "test@example.test",
   "fullname": "Dotfiles Test",
   "gpgsign": "no",

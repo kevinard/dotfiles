@@ -6,7 +6,7 @@ Already have Arch installed? Start at step 1. For a new disk, use the
 ## 1. Install your configuration
 
 Install the matching `canopa`, `canopa-compositor` and `canopa-login` packages
-for the default Canopa profile with its graphical login. See [Canopa setup](canopa.md).
+for the Canopa desktop and its graphical login. See [Canopa setup](canopa.md).
 
 From this checkout, as your normal user:
 
@@ -14,9 +14,9 @@ From this checkout, as your normal user:
 ./setup
 ```
 
-It asks for home/work, email and name, then installs dotfiles packages and
+It asks for email and name, then installs dotfiles packages and
 applies configuration. CPU, GPU and battery are detected; hybrid GPUs get an
-extra choice. Defaults are Canopa, mocha/lavender, TLP on laptops and no GPG signing.
+extra choice. Defaults are mocha/lavender, TLP on laptops and no GPG signing.
 
 Use `./setup --preview` to inspect changes first, or `./setup --customize` to choose
 everything on first install (it opens the config editor on an existing machine).
@@ -28,8 +28,7 @@ Change preferences later with `chezmoi edit-config`, then run `./setup` again.
 If setup enabled Canopa Greeter, reboot and sign in to **Canopa**. On a machine
 with an existing display manager, log out and select **Canopa** there. The Canopa
 session starts the compositor and shell. Run `desktop-health` inside Canopa to
-check its services. Waybar users select the ordinary Niri session or run
-`niri-session` from a TTY. To use Zsh as your login shell, run `chsh -s /usr/bin/zsh`.
+check its services. To use Zsh as your login shell, run `chsh -s /usr/bin/zsh`.
 
 Preview the configuration before switching an existing display manager to Canopa Greeter.
 

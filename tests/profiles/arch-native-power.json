@@ -1,17 +1,19 @@
 {
-  "env": "work",
-  "email": "work@example.test",
-  "fullname": "Dotfiles Work Test",
+  "email": "test@example.test",
+  "fullname": "Dotfiles Test",
   "gpgsign": "no",
   "themeFlavour": "mocha",
   "themeColor": "lavender",
-  "projectPaths": ["/tmp/work projects"],
-  "desktopShell": "waybar",
+  "projectPaths": [
+    "/tmp/test projects"
+  ],
   "hasBattery": true,
   "cpuVendor": "intel",
   "gpuVendor": "intel",
   "powerManager": "native",
   "chezmoi": {
-    "osRelease": {"id": "arch"}
+    "osRelease": {
+      "id": "arch"
+    }
   }
 }
