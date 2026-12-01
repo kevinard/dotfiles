@@ -143,7 +143,7 @@ def configure(args, distro):
         print("Install the Canopa desktop and compositor before selecting Canopa at login.")
     elif missing:
         raise RuntimeError("install the Canopa desktop and compositor from your checkout or "
-                           f"existing packages first (missing {', '.join(missing)}; see docs/canopa.md)")
+                           f"existing packages first (missing {', '.join(missing)}; see docs/setup.md)")
     else:
         print("Using the installed Canopa desktop.")
     run(command + ["apply"])
@@ -273,11 +273,11 @@ def main(argv=None):
     commands.add_parser("check", help="read-only network, disk and boot inventory plus manual checks")
     args = parser.parse_args(argv)
     if args.stage == "plan":
-        print("1. Install the base OS: docs/arch-install.md (skip on an existing installation).")
-        print("2. Install the matching Canopa packages (docs/canopa.md), then run ./setup as your normal user.")
+        print("1. Install the base OS (skip on an existing installation).")
+        print("2. Install the matching Canopa packages, then run ./setup as your normal user.")
         print("   Reboot if setup enabled the Canopa greeter.")
-        print("3. Optional: ./setup ssh for SSH; docs/hardware-auth.md for login/sudo tokens.")
-        print("Quick start: " + str(REPO / "docs/setup.md"))
+        print("3. Optional: ./setup ssh for SSH, ./setup auth for login/sudo tokens.")
+        print("Steps: " + str(REPO / "docs/setup.md"))
         return 0
     if os.geteuid() == 0:
         parser.error("run as your regular user; follow the installation guide for root stages")

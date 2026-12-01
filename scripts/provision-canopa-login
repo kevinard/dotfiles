@@ -29,7 +29,7 @@ def main(argv=None):
             print("A display manager is already configured. Log out and select Canopa at login.")
             return
     if not SOURCE.is_file():
-        raise RuntimeError("install the matching canopa-login package and re-run setup; see docs/canopa.md")
+        raise RuntimeError("install the matching canopa-login package and re-run setup; see docs/setup.md")
     if DESTINATION.is_symlink():
         raise RuntimeError("review the existing greetd configuration symlink before replacing it")
     if args.if_unconfigured and os.geteuid() != 0:

@@ -82,7 +82,7 @@ def main(argv=None):
         print(f"Enrollment failed: {error}", file=sys.stderr)
         return 1
     print(f"Staged both registrations in {path} (mode 0600).")
-    print("No live authentication configuration was changed. Follow docs/hardware-auth.md.")
+    print("No live authentication configuration was changed. Follow docs/setup.md.")
     return 0
 
 

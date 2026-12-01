@@ -57,7 +57,7 @@ def command(argv):
 def check_snapshot_layout():
     for mount, filesystem in [("/", "btrfs"), ("/.snapshots", "btrfs"), ("/efi", "vfat")]:
         if command(["findmnt", "-n", "-o", "FSTYPE", "--mountpoint", mount]) != filesystem:
-            raise RuntimeError(f"Expected {filesystem} mounted at {mount}; see docs/desktop.md")
+            raise RuntimeError(f"Expected {filesystem} mounted at {mount}; see docs/setup.md")
     if command(["findmnt", "-n", "-o", "UUID", "/"]) != command(["findmnt", "-n", "-o", "UUID", "--mountpoint", "/.snapshots"]):
         raise RuntimeError("Root and /.snapshots must be on the same Btrfs filesystem")
     if command(["btrfs", "inspect-internal", "rootid", "/"]) == command(["btrfs", "inspect-internal", "rootid", "/.snapshots"]):

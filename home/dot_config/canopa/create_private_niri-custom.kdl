@@ -3,6 +3,7 @@ input {
     keyboard { numlock; }
     touchpad {
         drag true
+        tap
         drag-lock
         tap-button-map "left-right-middle"
         click-method "clickfinger"
