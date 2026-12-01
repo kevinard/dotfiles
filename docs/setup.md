@@ -143,8 +143,7 @@ there) with `sudo pacman -U`. Then:
 
 ```bash
 cd ~/.local/share/chezmoi
-./setup                     # asks email and name, detects hardware, installs and applies
-chsh -s /usr/bin/zsh
+./setup                     # asks email and name, detects hardware, installs, applies, sets zsh
 reboot                      # greeter is enabled when no display manager exists
 ```
 

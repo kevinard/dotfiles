@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import pwd
 import shlex
 import shutil
 import subprocess
@@ -147,6 +148,7 @@ def configure(args, distro):
     else:
         print("Using the installed Canopa desktop.")
     run(command + ["apply"])
+    ensure_login_shell()
     if distro == "arch" and data.get("processScheduler", False):
         if args.skip_desktop_build:
             print("Scheduler helper build skipped; run scripts/install-system76-scheduler-niri before starting niri.")
@@ -158,6 +160,12 @@ def configure(args, distro):
         run([REPO / "scripts/provision-canopa-login", "--apply", "--if-unconfigured"])
     print("Configuration applied.")
     print("Optional: ./setup ssh to save your Solos' SSH keys. ./setup --help lists other actions.")
+
+
+def ensure_login_shell(shell="/usr/bin/zsh"):
+    """Make zsh the login shell so the applied ~/.config/zsh is used. chsh asks for the password."""
+    if pwd.getpwuid(os.getuid()).pw_shell != shell:
+        run(["chsh", "-s", shell])
 
 
 def resident_key_name(downloaded):
