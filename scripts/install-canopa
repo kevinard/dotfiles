@@ -11,8 +11,8 @@ import subprocess
 import tempfile
 import tomllib
 
-# This revision fixes session startup when the user manager has no loaded Canopa units.
-REVISION = "8ede03f811f8230642ef5569f5dae2ec4a8e9a33"
+# This revision lets a shell block inherit the default bar, modules and menus.
+REVISION = "9c1a1e8103757c27b78f81e6611802b3e3088173"
 STASIS_REVISION = "d84e75e22cc00329712fb1caa83445d2f12ce921"
 PROGRAMS = ("canopa", "canopa-shell", "canopa-notify", "canopa-files", "canopa-settings",
             "canopa-wifi-provider", "canopa-audio-provider", "canopa-media-provider",
