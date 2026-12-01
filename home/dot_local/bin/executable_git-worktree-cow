@@ -1,0 +1,29 @@
+#!/bin/sh
+# Create a git worktree whose files are btrfs reflink copies of the current one, so
+# ignored build output (target/, node_modules/) comes along warm and uses no extra disk
+# until it diverges. Tracked files end up at <base>; uncommitted and untracked work is
+# not carried over. Unchanged files keep their mtimes, so cargo caches stay fresh.
+# Usage: git-worktree-cow <path> <new-branch> [<base>]   (base defaults to HEAD)
+set -eu
+
+me=${0##*/}
+[ $# -ge 2 ] && [ $# -le 3 ] || { echo "usage: $me <path> <new-branch> [<base>]" >&2; exit 2; }
+case $1 in /*) dst=$1 ;; *) dst=$PWD/$1 ;; esac
+branch=$2
+src=$(git rev-parse --show-toplevel)
+base=$(git -C "$src" rev-parse --verify --quiet "${3:-HEAD}^{commit}") ||
+    { echo "$me: unknown commit ${3:-HEAD}" >&2; exit 1; }
+[ ! -e "$dst" ] || { echo "$me: $dst already exists" >&2; exit 1; }
+
+git -C "$src" worktree add --quiet --no-checkout -b "$branch" "$dst" "$base"
+trap 'git -C "$src" worktree remove --force "$dst"; git -C "$src" branch -q -D "$branch"' EXIT
+
+# --reflink=always fails instead of silently falling back to a full copy.
+find "$src" -mindepth 1 -maxdepth 1 ! -name .git -exec cp -a --reflink=always -t "$dst" {} +
+
+cd "$dst"
+git reset --quiet           # index from <base>; files with matching content keep their mtimes
+git checkout --quiet -- .   # rewrite only the files that differ from <base>
+git clean -fdq              # drop untracked work, keep ignored files
+trap - EXIT
+pwd
