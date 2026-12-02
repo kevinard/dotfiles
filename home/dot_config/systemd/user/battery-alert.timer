@@ -1,5 +1,8 @@
 [Unit]
 Description=Check remaining battery
+# A session timer: skip the implicit Before=timers.target, which orders it ahead
+# of basic.target and so ahead of the compositor that starts the session.
+DefaultDependencies=no
 PartOf=graphical-session.target
 After=graphical-session.target
 Requisite=graphical-session.target

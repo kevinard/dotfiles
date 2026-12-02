@@ -1,8 +1,14 @@
 {{- $m := includeTemplate "machine" . | fromJson -}}
+# A target waits for the units it wants unless it is ordered before them. These
+# units start after graphical-session.target, which waits for this target, so
+# without Before= the start forms a cycle and systemd drops a job to break it,
+# sometimes this whole session.
 [Unit]
 {{ if $m.battery -}}
 Wants=battery-alert.timer
+Before=battery-alert.timer
 {{ end -}}
 {{ if $m.scheduler -}}
 Wants=system76-scheduler-niri.service
+Before=system76-scheduler-niri.service
 {{ end -}}
