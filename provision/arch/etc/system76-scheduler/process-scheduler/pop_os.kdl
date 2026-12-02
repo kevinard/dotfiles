@@ -15,11 +15,12 @@ assignments {
         canopa-polkit
         canopa-pinentry
         xdg-desktop-portal-canopa
+        // Canopa's portal frontend (/usr/lib/canopa) for file choosers and screen sharing.
+        xdg-desktop-portal
+        xdg-document-portal
         canopa-wifi-provider
         canopa-audio-provider
         canopa-media-provider
-        waybar
-        dunst
         cosmic-comp
         gnome-shell
         i3wm
