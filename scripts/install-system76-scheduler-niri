@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 # Build the patched upstream Rust helper in an isolated, detached checkout.
-revision=f2fa09c8ae9fd8d8851015699d5cd44957c2b167
+revision=0b970b071a7077bdae089dedbdec2b1c380d5c0e
 if [[ ${1:-} == --help ]]; then
     echo 'Build and install the recorded scheduler helper revision. Optional argument: local checkout to clone.'
     exit 0
