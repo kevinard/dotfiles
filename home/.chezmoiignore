@@ -4,6 +4,10 @@
 {{ if not $m.scheduler }}
 .config/systemd/user/system76-scheduler-niri.service
 {{ end }}
+{{ if ne (output "findmnt" "-no" "FSTYPE" "-T" .chezmoi.homeDir | trim) "btrfs" }}
+# Reflinked worktrees need btrfs.
+.local/bin/git-worktree-cow
+{{ end }}
 {{ if not $m.battery }}
 .config/systemd/user/battery-alert.*
 {{ end }}
