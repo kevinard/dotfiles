@@ -1,0 +1,12 @@
+# T3 Code rewrites its own com.t3tools.T3Code.desktop with NoDisplay=true on each
+# launch, which hides it from Canopa's launcher and taskbar. This visible entry
+# claims its windows through StartupWMClass. Keep the AppImage in ~/Applications.
+[Desktop Entry]
+Type=Application
+Name=T3 Code
+Exec={{ joinPath .chezmoi.homeDir "Applications/T3-Code-x86_64.AppImage" }} %U
+TryExec={{ joinPath .chezmoi.homeDir "Applications/T3-Code-x86_64.AppImage" }}
+Icon={{ joinPath .chezmoi.homeDir ".local/share/icons/com.t3tools.T3Code.desktop.png" }}
+StartupWMClass=com.t3tools.T3Code
+Categories=Development;
+Terminal=false

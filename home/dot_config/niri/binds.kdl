@@ -32,13 +32,14 @@ binds {
     // For example, this is a standard bind to toggle the screen reader (orca).
     // Super+Alt+S allow-when-locked=true hotkey-overlay-title=null { spawn-sh "pkill orca || exec orca"; }
 
-    // Shared audio feedback, precise adjustments, and output switching.
-    XF86AudioRaiseVolume allow-when-locked=true { spawn "audio-control" "up"; }
-    XF86AudioLowerVolume allow-when-locked=true { spawn "audio-control" "down"; }
-    XF86AudioMute allow-when-locked=true { spawn "audio-control" "mute"; }
-    XF86AudioMicMute allow-when-locked=true { spawn "audio-control" "mic-mute"; }
-    Alt+XF86AudioRaiseVolume allow-when-locked=true { spawn "audio-control" "up" "--step" "1"; }
-    Alt+XF86AudioLowerVolume allow-when-locked=true { spawn "audio-control" "down" "--step" "1"; }
+    // Canopa's device commands show its on-screen display (nothing in the plain
+    // niri session); Alt is precise and Shift+Mute switches the audio output.
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "canopa-shell" "volume" "up"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "canopa-shell" "volume" "down"; }
+    XF86AudioMute allow-when-locked=true repeat=false { spawn "canopa-shell" "volume" "mute"; }
+    XF86AudioMicMute allow-when-locked=true repeat=false { spawn "canopa-shell" "microphone" "mute"; }
+    Alt+XF86AudioRaiseVolume allow-when-locked=true { spawn "canopa-shell" "volume" "up" "1"; }
+    Alt+XF86AudioLowerVolume allow-when-locked=true { spawn "canopa-shell" "volume" "down" "1"; }
     Shift+XF86AudioMute repeat=false { spawn "audio-control" "next-output"; }
 
     // Example media keys mapping using playerctl.
@@ -52,7 +53,8 @@ binds {
     XF86AudioNext        allow-when-locked=true { spawn-sh "playerctl next"; }
     XF86Explorer         allow-when-locked=true { spawn-sh "playerctl next"; }
 
-    // Focused monitor by default; Shift adjusts all active displays; Alt is precise.
+    // Focused monitor by default, including DDC monitors Canopa cannot reach;
+    // Shift adjusts all active displays; Alt is precise.
     XF86MonBrightnessUp allow-when-locked=true { spawn "brightness-control" "up"; }
     XF86MonBrightnessDown allow-when-locked=true { spawn "brightness-control" "down"; }
     Shift+XF86MonBrightnessUp allow-when-locked=true { spawn "brightness-control" "up" "all"; }

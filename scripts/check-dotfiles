@@ -56,6 +56,7 @@ def check_profile(fixture, source, work):
     config = work / "config.json"
     config.write_text('{"data":{}}')
     destination = work / "home"
+    destination.mkdir() # .chezmoiignore asks findmnt about the home's filesystem.
     command = ["chezmoi", "--config", str(config), "--source", str(source),
                "--destination", str(destination), "--cache", str(work / "cache"),
                "--persistent-state", str(work / "state"), "--override-data-file", str(override)]
@@ -130,7 +131,11 @@ def check_profile(fixture, source, work):
         assert ("rustup" in installed) == scheduler
     if desktop == "niri" and shutil.which("niri"):
         run(["niri", "validate", "--config", str(destination / ".config/niri/config.kdl")])
-        run(["niri", "validate", "--config", str(destination / ".config/canopa/niri.kdl")])
+    # The Canopa entry point includes Canopa's defaults, which use the fork's actions,
+    # and the Settings files that canopa-session creates at login.
+    if desktop == "niri" and os.access("/usr/lib/canopa/niri", os.X_OK) and shutil.which("canopa-settings"):
+        run(["canopa-settings", "init-session", "--directory", str(destination / ".config/canopa")])
+        run(["/usr/lib/canopa/niri", "validate", "--config", str(destination / ".config/canopa/niri.kdl")])
     if arch and shutil.which("canopa"):
         run(["canopa", "config", "check", "--file", str(destination / ".config/canopa/config.kdl")])
     if arch and shutil.which("canopa-settings") and shutil.which("niri"):

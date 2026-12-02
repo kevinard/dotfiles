@@ -42,7 +42,7 @@ window-rule {
 
 // Native authorization dialogs remain visible and float above application windows.
 window-rule {
-    match app-id=r#"^org\.canopa\.(Polkit|Pinentry)$"#
+    match app-id=r#"^org\.canopa\.(Polkit|Pinentry|Keyring)$"#
     open-floating true
     block-out-from "screen-capture"
 }

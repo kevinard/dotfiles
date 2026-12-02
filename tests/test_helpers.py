@@ -89,21 +89,7 @@ class Brightness(unittest.TestCase):
             self.assertNotEqual(before, brightness.topology(root))
 
 
-class Notifications(unittest.TestCase):
-    def test_unmuted_volume_and_argument_forwarding(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            log = root / "log"
-            (root / "wpctl").write_text('#!/bin/sh\nprintf "Volume: 0.42\\n"\n')
-            (root / "notify-send").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$TEST_LOG"\n')
-            for command in ("wpctl", "notify-send"):
-                (root / command).chmod(0o755)
-            environment = os.environ | {"PATH": str(root) + ":/usr/bin:/bin", "TEST_LOG": str(log)}
-            result = subprocess.run(["sh", str(BIN / "executable_notify-progress"), "audio"],
-                                    input="42", env=environment, text=True, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("audio-volume-medium", log.read_text())
-
+class FileActions(unittest.TestCase):
     def test_symlink_names_with_spaces(self):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "a directory"

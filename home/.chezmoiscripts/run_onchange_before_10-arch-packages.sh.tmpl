@@ -3,5 +3,13 @@
 set -euo pipefail
 # Keep Arch upgrades coherent; avoid installing against an old synchronized database.
 sudo pacman -Syu --needed {{ includeTemplate "package-list" . }}
+# Stasis, which runs Canopa's idle actions, is only in the AUR; build it once.
 # Printer drivers from AUR are optional and installed explicitly.
+if ! pacman -Q stasis >/dev/null 2>&1; then
+    build=$(mktemp -d)
+    trap 'rm -rf -- "$build"' EXIT
+    git clone --depth 1 https://aur.archlinux.org/stasis.git "$build"
+    # rustup (scheduler machines) may have no default toolchain; plain rust ignores this.
+    (cd "$build" && RUSTUP_TOOLCHAIN=stable makepkg --syncdeps --rmdeps --install --needed --noconfirm)
+fi
 {{ end -}}

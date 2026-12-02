@@ -154,11 +154,13 @@ packages:
     - niri # niri msg for desktop scripts; also the plain recovery session
     - wev # find XKB key names for bindings
     - oo7 # Secret Service provider; canopa-oo7 adds the login unlock
+    - accountsservice # Settings Users page and per-user language
+    - base-devel # makepkg for Stasis from the AUR
     tlp:
     - tlp
+    - tlp-pd # power-profiles-daemon API on top of TLP, for Canopa's power modes
     native:
     - power-profiles-daemon
     scheduler:
     - system76-scheduler
-    - base-devel
     - rustup

@@ -64,7 +64,6 @@ def backlight(action, step):
     current, maximum = int(fields[2]), int(fields[4])
     target = target_level(current, maximum, action, step)
     command(["brightnessctl", "--class=backlight", "set", str(target)])
-    return round(target * 100 / maximum)
 
 
 def adjust_ddc(bus, action, step):
@@ -123,14 +122,15 @@ def main(argv=None):
         for name in selected:
             try:
                 if internal(name):
-                    percent = backlight(args.action, args.step)
+                    # Canopa's on-screen display follows the backlight by itself.
+                    backlight(args.action, args.step)
                 elif name in mapping:
                     percent = adjust_ddc(mapping[name], args.action, args.step)
+                    subprocess.run(["notify-send", "-a", "Desktop", "-h", "string:x-canonical-private-synchronous:brightness",
+                                    "-h", f"int:value:{percent}", "-t", "1500", "-i", "display-brightness-symbolic",
+                                    f"{name}: {percent}%"], check=False)
                 else:
                     raise RuntimeError("No DDC brightness control on this connector")
-                subprocess.run(["notify-send", "-a", "Desktop", "-h", "string:x-canonical-private-synchronous:brightness",
-                                "-h", f"int:value:{percent}", "-t", "1500", "-i", "display-brightness-symbolic",
-                                f"{name}: {percent}%"], check=False)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                 cache.unlink(missing_ok=True)
                 errors.append(f"{name}: {error}")

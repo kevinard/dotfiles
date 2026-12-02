@@ -33,7 +33,7 @@ systemctl --user enable ssh-agent.service
 # Ask for sudo only when a system unit is not enabled yet.
 system_units=(docker.socket cups.socket bluetooth.service)
 {{ if eq $m.power "tlp" -}}
-system_units+=(tlp.service)
+system_units+=(tlp.service tlp-pd.service)
 {{ end -}}
 {{ if eq $m.cpu "intel" -}}
 system_units+=(thermald.service)

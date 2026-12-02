@@ -149,6 +149,15 @@ reboot                      # greeter is enabled when no display manager exists
 
 Sign in to **Canopa**. Run `desktop-health` to check the session.
 
+To unlock the oo7 keyring with the login password, add these lines to
+`/etc/pam.d/greetd`, after the existing lines of each phase, then log out and
+back in. The keyring password must match the login password.
+
+```pam
+auth       include    canopa-oo7
+session    include    canopa-oo7
+```
+
 ## 7. Accounts
 
 ```bash

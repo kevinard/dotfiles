@@ -1,11 +1,14 @@
-// Initial dotfiles layout. Settings owns the separate input and display files.
-// ~/.config/niri/config.kdl reuses them for the plain niri recovery session.
-include "niri-input.kdl"
-include "niri-displays.kdl"
-include "niri-custom.kdl"
-include "../niri/layout.kdl"
-include "../niri/animations.kdl"
+// Canopa session entry point, created once; Canopa Settings edits it afterwards.
+// Canopa's defaults come first, then the dotfiles' own options, bindings, rules
+// and startup apps, then the files Settings writes, so a choice made in Settings
+// always wins. niri-custom.kdl comes last for hand-written overrides.
+// ~/.config/niri/config.kdl is the plain niri recovery session.
+include "/usr/share/canopa/niri-defaults.kdl"
 include "../niri/misc.kdl"
 include "../niri/binds.kdl"
 include "../niri/rules.kdl"
 include "../niri/execs.kdl"
+include "niri-input.kdl"
+include "niri-displays.kdl"
+include "niri-appearance.kdl"
+include "niri-custom.kdl"

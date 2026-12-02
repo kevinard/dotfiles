@@ -11,3 +11,8 @@ include "misc.kdl"
 include "binds.kdl"
 include "rules.kdl"
 include "execs.kdl"
+
+// The Canopa session takes its look from Settings; only this session sets these.
+overview {
+    backdrop-color "#777777"
+}

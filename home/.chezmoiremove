@@ -41,6 +41,8 @@
 .config/systemd/user/hyprpolkitagent.service.d
 .local/bin/clipboard-store
 .local/bin/import-gsettings
+# Canopa's on-screen display replaced notification-based volume feedback.
+.local/bin/notify-progress
 # A leftover KeePassXC activation file would shadow oo7 as the Secret Service.
 .local/share/dbus-1/services/org.freedesktop.secrets.service
 {{ end -}}

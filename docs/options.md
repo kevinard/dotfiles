@@ -36,7 +36,7 @@
 | `hasBattery` | `true` `false` | detected | Battery alert timer |
 | `cpuVendor` | `intel` `amd` `none` | detected | Microcode; `intel` adds and enables `thermald` |
 | `gpuVendor` | `intel` `amd` `nvidia` `none` | detected, asked if hybrid | Driver packages; `nvidia` is `nvidia-open` (Turing+), older cards use `none` |
-| `powerManager` | `tlp` `native` `none` | `tlp` with battery, else `none` | `tlp` installs and enables TLP; `native` installs power-profiles-daemon |
+| `powerManager` | `tlp` `native` `none` | `tlp` with battery, else `none` | `tlp` installs and enables TLP and its power-profiles API (`tlp-pd`); `native` installs power-profiles-daemon |
 | `processScheduler` | `true` `false` | `false` | System76 Scheduler + niri focus helper; also run `./setup scheduler --apply` |
 | `projectPaths` | list of paths | `["~/projects"]` | Roots for the `p` launcher keyword |
 
@@ -47,7 +47,7 @@ Created once, never overwritten by `./setup`:
 | File | For |
 | --- | --- |
 | `~/.config/canopa/config.kdl` | Canopa shell |
-| `~/.config/canopa/niri.kdl` | niri entry point |
+| `~/.config/canopa/niri.kdl` | niri entry point: Canopa defaults, `~/.config/niri/` extras, then Settings files |
 | `~/.config/canopa/niri-custom.kdl` | Extra niri/device settings |
 | `~/.config/canopa/niri-displays.kdl`, `niri-input.kdl` | Owned by Canopa Settings |
 | `~/.config/canopa/display-profiles.kdl` | Dock layouts, matched on hotplug |
@@ -80,4 +80,5 @@ unused Intel and NVIDIA examples.
 | Super+Alt+L | Lock |
 | Super+Ctrl+Shift+P | Recover laptop display |
 | Brightness keys | Focused display; Shift all displays, Alt 1% steps |
-| Volume keys | 5%; Alt 1%; Shift+Mute cycles outputs |
+| Volume keys | Canopa OSD, 5%; Alt 1%; Shift+Mute cycles outputs |
+| T3 Code | Launcher and taskbar entry when the AppImage is in `~/Applications` |
