@@ -67,7 +67,7 @@ mount --mkdir -o umask=0077 "$esp" /mnt/efi
 Use `amd-ucode` on AMD.
 
 ```bash
-pacstrap -K /mnt base linux linux-lts linux-firmware intel-ucode sof-firmware \
+pacstrap -K /mnt base linux linux-lts linux-firmware intel-ucode sof-firmware wireless-regdb \
     btrfs-progs cryptsetup dosfstools mkinitcpio systemd-ukify efibootmgr \
     networkmanager plymouth git chezmoi curl sudo python openssh base-devel \
     reflector pacman-contrib fwupd sbctl sbsigntools avahi nss-mdns

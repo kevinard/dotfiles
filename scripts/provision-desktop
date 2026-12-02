@@ -22,6 +22,14 @@ SYSTEM_FILES = [
     "etc/systemd/user/app.slice.d/90-desktop-oomd.conf",
     "etc/systemd/system/NetworkManager-wait-online.service.d/90-timeout.conf",
 ]
+PROFILE_FILES = {
+    "xps9315": [
+        (
+            "hardware/xps9315/etc/modules-load.d/90-xps9315-thermal.conf",
+            "etc/modules-load.d/90-xps9315-thermal.conf",
+        ),
+    ],
+}
 SCHEDULER_FILES = [
     "etc/system76-scheduler/config.kdl",
     "etc/system76-scheduler/process-scheduler/pop_os.kdl",
@@ -140,14 +148,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="install files/packages and enable units for the next boot")
     parser.add_argument("--snapshots", action="store_true", help="also configure pre-transaction root snapshots with paired UKIs")
+    parser.add_argument("--profile", choices=("none", *PROFILE_FILES), default="none",
+                        help="also install machine-specific root configuration")
     parser.add_argument("--scheduler", choices=("enable", "disable"), help="manage only the optional process scheduler")
     args = parser.parse_args(argv)
     if args.scheduler:
-        if args.snapshots:
-            parser.error("--scheduler is a separate stage from --snapshots")
+        if args.snapshots or args.profile != "none":
+            parser.error("--scheduler is a separate stage from --snapshots and --profile")
         return provision_scheduler(args.scheduler, args.apply)
     packages = ["zram-generator"] + (["snapper", "btrfs-progs"] if args.snapshots else [])
     files = [(SOURCE / item, Path("/") / item, 0o644) for item in SYSTEM_FILES]
+    for source_rel, dest_rel in PROFILE_FILES.get(args.profile, ()):
+        files.append((SOURCE / source_rel, Path("/") / dest_rel, 0o644))
     snapshot_hook = None
     if args.snapshots:
         files += [(SOURCE / "libexec/dotfiles-snapshot", Path("/usr/local/libexec/dotfiles-snapshot"), 0o755),
@@ -163,7 +175,10 @@ def main(argv=None):
         print("Activate the package hook only after the first checkpoint is created and verified")
     print("Enable systemd-oomd" + (", snapper-cleanup.timer" if args.snapshots else "") + "; reboot to activate system policy.")
     if not args.apply:
-        print("Preview only. Apply home dotfiles, log in again, then run sudo scripts/provision-desktop --apply" + (" --snapshots" if args.snapshots else ""))
+        suffix = (" --snapshots" if args.snapshots else "") + (
+            f" --profile {args.profile}" if args.profile != "none" else ""
+        )
+        print("Preview only. Apply home dotfiles, log in again, then run sudo scripts/provision-desktop --apply" + suffix)
         return
     if os.geteuid() != 0:
         parser.error("--apply requires sudo")

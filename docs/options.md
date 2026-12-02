@@ -37,6 +37,7 @@
 | `cpuVendor` | `intel` `amd` `none` | detected | Microcode; `intel` adds and enables `thermald` |
 | `gpuVendor` | `intel` `amd` `nvidia` `none` | detected, asked if hybrid | Driver packages; `nvidia` is `nvidia-open` (Turing+), older cards use `none` |
 | `powerManager` | `tlp` `native` `none` | `tlp` with battery, else `none` | `tlp` installs and enables TLP and its power-profiles API (`tlp-pd`); `native` installs power-profiles-daemon |
+| `machineProfile` | `none` `xps9315` | detected | Hardware-specific packages and system config (`xps9315`: SOF audio, IPU6 libcamera, fingerprint, Thunderbolt, early thermal modules) |
 | `processScheduler` | `true` `false` | `false` | System76 Scheduler + niri focus helper; also run `./setup scheduler --apply` |
 | `projectPaths` | list of paths | `["~/projects"]` | Roots for the `p` launcher keyword |
 
@@ -64,8 +65,9 @@ Not managed at all:
 ## Root files
 
 `provision/arch/` holds root config installed by hand ([setup.md](setup.md)) or
-by `./setup system`, `./setup scheduler` and `./setup login`. `hardware/` has
-unused Intel and NVIDIA examples.
+by `./setup system`, `./setup scheduler` and `./setup login`. `hardware/` holds
+machine-profile files (installed by `./setup system` when `machineProfile` matches)
+plus unused Intel and NVIDIA examples.
 
 ## Desktop
 

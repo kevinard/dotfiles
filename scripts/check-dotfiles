@@ -124,11 +124,16 @@ def check_profile(fixture, source, work):
         for line in package_script.splitlines():
             if line.startswith("sudo pacman -Syu --needed "):
                 installed.update(shlex.split(line)[4:])
-        assert {"pam-u2f", "libfido2"} <= installed
+        assert {"pam-u2f", "libfido2", "rtkit", "wireless-regdb", "alsa-utils", "iio-sensor-proxy"} <= installed
         assert ("system76-scheduler" in installed) == scheduler
         assert {"oo7", "niri"} <= installed
-        assert installed.isdisjoint({"waybar", "rofi", "thunar", "sddm", "clang", "cmake", "greetd", "cage", "meson"})
+        assert installed.isdisjoint({"waybar", "rofi", "thunar", "sddm", "clang", "cmake", "greetd", "cage", "meson", "libva-intel-driver"})
         assert ("rustup" in installed) == scheduler
+        xps9315_packages = {"sof-firmware", "libcamera", "pipewire-libcamera", "gst-plugin-libcamera", "fprintd", "bolt"}
+        if data.get("machineProfile", "none") == "xps9315":
+            assert xps9315_packages <= installed
+        else:
+            assert installed.isdisjoint(xps9315_packages)
     if desktop == "niri" and shutil.which("niri"):
         run(["niri", "validate", "--config", str(destination / ".config/niri/config.kdl")])
     # The Canopa entry point includes Canopa's defaults, which use the fork's actions,
@@ -161,16 +166,19 @@ def check_profile(fixture, source, work):
     init_data.setdefault("cpuVendor", "intel")
     init_data.setdefault("gpuVendor", "intel")
     init_data.setdefault("powerManager", "tlp")
+    init_data.setdefault("machineProfile", "none")
     override.write_text(json.dumps(init_data))
     saved = tomllib.loads(run(command + ["execute-template", "--init", "--file", str(source / ".chezmoi.toml.tmpl")]))
     assert saved["data"]["processScheduler"] == scheduler
+    assert saved["data"]["machineProfile"] == init_data["machineProfile"]
     # Simulated prompts are keyed by their displayed question, not the data key.
     choices = {"Catppuccin flavour": data["themeFlavour"],
                "Catppuccin accent": data["themeColor"]}
     if arch:
         choices.update({"CPU vendor": "intel",
                         "GPU vendor (none keeps distribution defaults)": "intel",
-                        "Power policy": "tlp"})
+                        "Power policy": "tlp",
+                        "Machine profile (hardware-specific packages)": data.get("machineProfile", "none")})
     prompts = ["execute-template", "--init", "--file", str(source / ".chezmoi.toml.tmpl")]
     for question, answer in choices.items():
         prompts.extend(["--promptChoice", question + "=" + answer])

@@ -9,11 +9,13 @@
 {{- $cpu := "none" -}}
 {{- $gpu := "none" -}}
 {{- $power := "none" -}}
+{{- $profile := "none" -}}
 {{- if $arch -}}
 {{- $battery = promptBoolOnce . "hasBattery" "Has a battery" -}}
 {{- $cpu = promptChoiceOnce . "cpuVendor" "CPU vendor" (list "intel" "amd" "none") -}}
 {{- $gpu = promptChoiceOnce . "gpuVendor" "GPU vendor (none keeps distribution defaults)" (list "intel" "amd" "nvidia" "none") -}}
 {{- $power = promptChoiceOnce . "powerManager" "Power policy" (list "tlp" "native" "none") -}}
+{{- $profile = promptChoiceOnce . "machineProfile" "Machine profile (hardware-specific packages)" (list "none" "xps9315") -}}
 {{- end -}}
 {{- $projects := get . "projectPaths" -}}
 {{- if not $projects -}}
@@ -31,6 +33,7 @@ hasBattery = {{ $battery }}
 cpuVendor = {{ $cpu | quote }}
 gpuVendor = {{ $gpu | quote }}
 powerManager = {{ $power | quote }}
+machineProfile = {{ $profile | quote }}
 processScheduler = {{ if hasKey . "processScheduler" }}{{ .processScheduler }}{{ else }}false{{ end }}
 # Opt in with true; ./setup scheduler previews the separate system policy.
 {{ end -}}

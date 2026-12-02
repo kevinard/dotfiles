@@ -51,19 +51,36 @@ def hardware_defaults(sys_root=Path("/sys"), cpuinfo=Path("/proc/cpuinfo")):
     return battery, cpu, gpu
 
 
+def detect_machine_profile(sys_root=Path("/sys")):
+    """Identify known hardware models that need extra driver/firmware packages."""
+    def read(path):
+        try:
+            return path.read_text().strip()
+        except OSError:
+            return ""
+
+    vendor = read(sys_root / "class/dmi/id/sys_vendor")
+    product = read(sys_root / "class/dmi/id/product_name")
+    if vendor.startswith("Dell") and product == "XPS 9315":
+        return "xps9315"
+    return "none"
+
+
 def default_init_options(distro):
     choices = {"Catppuccin flavour": "mocha", "Catppuccin accent": "lavender"}
     options = ["--promptString", "GPG Key (no to disable)=no"]
     if distro == "arch":
         battery, cpu, gpu = hardware_defaults()
+        profile = detect_machine_profile()
         choices.update({"CPU vendor": cpu,
-                        "Power policy": "tlp" if battery else "none"})
+                        "Power policy": "tlp" if battery else "none",
+                        "Machine profile (hardware-specific packages)": profile})
         options += ["--promptBool", "Has a battery=" + str(battery).lower()]
         if gpu is not None:
             choices["GPU vendor (none keeps distribution defaults)"] = gpu
         else:
             print("Multiple GPU vendors detected; choose the driver group when prompted.")
-        print(f"Defaults: mocha/lavender; CPU={cpu}, battery={battery}, GPU={gpu or 'ask'}.")
+        print(f"Defaults: mocha/lavender; CPU={cpu}, battery={battery}, GPU={gpu or 'ask'}, profile={profile}.")
     for question, answer in choices.items():
         options += ["--promptChoice", question + "=" + answer]
     return options
@@ -71,7 +88,17 @@ def default_init_options(distro):
 
 # Choices added after a configuration was first saved; without them the machine
 # template silently falls back to generic defaults (for example no CPU microcode).
-HARDWARE_KEYS = ("hasBattery", "cpuVendor", "gpuVendor", "powerManager")
+HARDWARE_KEYS = ("hasBattery", "cpuVendor", "gpuVendor", "powerManager", "machineProfile")
+
+
+def saved_machine_profile(config):
+    if not config.is_file():
+        return "none"
+    try:
+        profile = tomllib.loads(config.read_text()).get("data", {}).get("machineProfile", "none")
+    except (OSError, tomllib.TOMLDecodeError):
+        return "none"
+    return profile if isinstance(profile, str) and profile else "none"
 
 
 def missing_choices(config, distro):
@@ -234,6 +261,7 @@ def configure_scheduler(args):
 def report(distro):
     checks = [
         ("root filesystem", ["findmnt", "-no", "SOURCE,FSTYPE,OPTIONS", "/"]),
+        ("EFI mount", ["findmnt", "-no", "SOURCE,FSTYPE,OPTIONS", "/efi"]),
         ("disk/encryption layout", ["lsblk", "-o", "NAME,TYPE,FSTYPE,MOUNTPOINTS"]),
         ("clock", ["timedatectl", "status"]),
         ("DNS", ["resolvectl", "query", "github.com"]),
@@ -271,6 +299,7 @@ def main(argv=None):
     system = commands.add_parser("system", help="preview/apply desktop memory, bounded network waits and optional Btrfs/UKI recovery")
     system.add_argument("--apply", action="store_true")
     system.add_argument("--snapshots", action="store_true")
+    system.add_argument("--config", type=Path, default=config_dir / "chezmoi/chezmoi.toml")
     scheduler = commands.add_parser("scheduler", help="preview/apply the opt-in process scheduler from saved configuration")
     scheduler.add_argument("--apply", action="store_true")
     scheduler.add_argument("--config", type=Path, default=config_dir / "chezmoi/chezmoi.toml")
@@ -301,6 +330,9 @@ def main(argv=None):
                 command = ["sudo", *command, "--apply"]
             if args.snapshots:
                 command.append("--snapshots")
+            profile = saved_machine_profile(args.config)
+            if profile != "none":
+                command.extend(["--profile", profile])
             run(command)
         elif args.stage == "scheduler":
             configure_scheduler(args)

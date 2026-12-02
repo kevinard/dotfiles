@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
-COMPLETE_CONFIG = '[data]\nhasBattery = false\ncpuVendor = "intel"\ngpuVendor = "intel"\npowerManager = "none"\n'
+COMPLETE_CONFIG = '[data]\nhasBattery = false\ncpuVendor = "intel"\ngpuVendor = "intel"\npowerManager = "none"\nmachineProfile = "none"\n'
 
 
 class MachineSetup(unittest.TestCase):
@@ -117,6 +117,17 @@ class MachineSetup(unittest.TestCase):
     def test_missing_hardware_information_uses_generic_packages(self):
         root = Path(self.temporary.name)
         self.assertEqual(self.setup.hardware_defaults(root, root / "missing"), (False, "none", "none"))
+        self.assertEqual(self.setup.detect_machine_profile(root), "none")
+
+    def test_machine_profile_detects_xps9315_and_ignores_other_models(self):
+        root = Path(self.temporary.name)
+        dmi = root / "class/dmi/id"
+        dmi.mkdir(parents=True)
+        (dmi / "sys_vendor").write_text("Dell Inc.\n")
+        (dmi / "product_name").write_text("XPS 9315\n")
+        self.assertEqual(self.setup.detect_machine_profile(root), "xps9315")
+        (dmi / "product_name").write_text("XPS 9320\n")
+        self.assertEqual(self.setup.detect_machine_profile(root), "none")
 
     def test_failed_apply_stops_before_desktop_build(self):
         self.config.write_text(COMPLETE_CONFIG)
@@ -279,6 +290,7 @@ class MachineSetup(unittest.TestCase):
         command += ["--destination", str(destination), "--override-data-file", str(override),
                     "--cache", str(root / "cache"), "--persistent-state", str(root / "state")]
         with patch.object(self.setup, "hardware_defaults", return_value=(True, "intel", "intel")), \
+                patch.object(self.setup, "detect_machine_profile", return_value="none"), \
                 redirect_stdout(io.StringIO()):
             prompts = ["init"] + self.setup.default_init_options("arch")
         for question, answer in {"Email address": "test@example.test",
@@ -319,16 +331,21 @@ class MachineSetup(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), expected)
 
     def test_system_stage_preview_and_apply_have_distinct_privilege_boundaries(self):
-        for apply in (False, True):
-            with self.subTest(apply=apply), patch.object(self.setup.os, "geteuid", return_value=1000), \
-                    patch.object(self.setup.platform, "freedesktop_os_release", return_value={"ID": "arch"}), \
-                    patch.object(self.setup, "run") as commands:
-                args = ["system", "--snapshots"] + (["--apply"] if apply else [])
-                self.assertEqual(self.setup.main(args), 0)
-            expected = [REPO / "scripts/provision-desktop", "--snapshots"]
-            if apply:
-                expected = ["sudo", REPO / "scripts/provision-desktop", "--apply", "--snapshots"]
-            commands.assert_called_once_with(expected)
+        for profile in ("none", "xps9315"):
+            self.config.write_text(f'[data]\nmachineProfile = "{profile}"\n')
+            for apply in (False, True):
+                with self.subTest(profile=profile, apply=apply), \
+                        patch.object(self.setup.os, "geteuid", return_value=1000), \
+                        patch.object(self.setup.platform, "freedesktop_os_release", return_value={"ID": "arch"}), \
+                        patch.object(self.setup, "run") as commands:
+                    args = ["system", "--config", str(self.config), "--snapshots"] + (["--apply"] if apply else [])
+                    self.assertEqual(self.setup.main(args), 0)
+                expected = [REPO / "scripts/provision-desktop", "--snapshots"]
+                if apply:
+                    expected = ["sudo", REPO / "scripts/provision-desktop", "--apply", "--snapshots"]
+                if profile != "none":
+                    expected.extend(["--profile", profile])
+                commands.assert_called_once_with(expected)
 
     def test_scheduler_uses_saved_opt_in_and_separate_root_stage(self):
         self.config.write_text(COMPLETE_CONFIG)
@@ -351,6 +368,20 @@ class MachineSetup(unittest.TestCase):
         with patch.object(self.setup, "run", return_value=data) as commands, self.assertRaisesRegex(RuntimeError, "boolean"):
             self.setup.configure_scheduler(self.args)
         self.assertEqual(commands.call_count, 1)
+
+    def test_provision_desktop_includes_profile_files_only_when_selected(self):
+        loader = importlib.machinery.SourceFileLoader("provision_desktop_profile", str(REPO / "scripts/provision-desktop"))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        provision = importlib.util.module_from_spec(spec)
+        loader.exec_module(provision)
+        generic = io.StringIO()
+        xps = io.StringIO()
+        with redirect_stdout(generic):
+            provision.main([])
+        with redirect_stdout(xps):
+            provision.main(["--profile", "xps9315"])
+        self.assertNotIn("90-xps9315-thermal.conf", generic.getvalue())
+        self.assertIn("90-xps9315-thermal.conf", xps.getvalue())
 
 
 if __name__ == "__main__":

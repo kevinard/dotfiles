@@ -6,10 +6,10 @@ packages:
     - nvidia-open
     - nvidia-utils
     - libva-nvidia-driver
+    # intel-media-driver covers Broadwell and newer; older Intel GPUs need libva-intel-driver instead.
     intel_graphics:
     - intel-media-driver
     - vulkan-intel
-    - libva-intel-driver
     - libvpl
     - vpl-gpu-rt
     amd_graphics:
@@ -65,9 +65,13 @@ packages:
     - lazygit
     - pipewire
     - wireplumber
+    - rtkit # realtime scheduling for PipeWire and xdg-desktop-portal (D-Bus activated)
+    - wireless-regdb # Wi-Fi regulatory domain database for cfg80211
     - qt5-wayland
     - qt6-wayland
     - upower
+    - iio-sensor-proxy # light and orientation sensors over D-Bus; udev starts it only where sensors exist
+    - alsa-utils
     - qpwgraph
     - pavucontrol
     - pipewire-audio
@@ -164,3 +168,12 @@ packages:
     scheduler:
     - system76-scheduler
     - rustup
+    profiles:
+      # Dell XPS 13 (9315): SoundWire audio, Intel IPU6 camera, Goodix MOC fingerprint, Thunderbolt 4.
+      xps9315:
+      - sof-firmware
+      - libcamera
+      - pipewire-libcamera
+      - gst-plugin-libcamera
+      - fprintd
+      - bolt
