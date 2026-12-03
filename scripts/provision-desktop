@@ -28,6 +28,10 @@ PROFILE_FILES = {
             "hardware/xps9315/etc/modules-load.d/90-xps9315-thermal.conf",
             "etc/modules-load.d/90-xps9315-thermal.conf",
         ),
+        (
+            "hardware/xps9315/etc/systemd/system/thermald.service.d/90-no-adaptive.conf",
+            "etc/systemd/system/thermald.service.d/90-no-adaptive.conf",
+        ),
     ],
 }
 SCHEDULER_FILES = [

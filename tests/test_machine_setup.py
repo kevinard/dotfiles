@@ -381,7 +381,9 @@ class MachineSetup(unittest.TestCase):
         with redirect_stdout(xps):
             provision.main(["--profile", "xps9315"])
         self.assertNotIn("90-xps9315-thermal.conf", generic.getvalue())
+        self.assertNotIn("90-no-adaptive.conf", generic.getvalue())
         self.assertIn("90-xps9315-thermal.conf", xps.getvalue())
+        self.assertIn("90-no-adaptive.conf", xps.getvalue())
 
 
 if __name__ == "__main__":
