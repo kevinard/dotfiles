@@ -30,6 +30,10 @@ systemctl --user enable oo7-daemon.service
 # Apply takes effect at next login; no mid-session daemon replacement or restart.
 # The packaged ssh-agent.service enables its socket (Also=ssh-agent.socket).
 systemctl --user enable ssh-agent.service
+# Keep the user manager warm at boot so login does not cold-start systemd --user.
+if command -v loginctl >/dev/null && [ "$(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null || true)" != "yes" ]; then
+    loginctl enable-linger "$(id -un)"
+fi
 # Ask for sudo only when a system unit is not enabled yet.
 system_units=(docker.socket cups.socket bluetooth.service)
 {{ if eq $m.power "tlp" -}}

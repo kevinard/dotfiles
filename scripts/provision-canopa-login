@@ -6,11 +6,122 @@ import difflib
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import shutil
 import subprocess
+import tomllib
 
+REPO = Path(__file__).resolve().parents[1]
 SOURCE = Path("/usr/share/canopa/greetd/canopa.toml")
 DESTINATION = Path("/etc/greetd/config.toml")
+SESSION_SOURCE = Path("/usr/share/wayland-sessions/canopa.desktop")
+SESSION_DESTINATION = Path("/usr/local/share/wayland-sessions/canopa.desktop")
+PLYMOUTH_DROPIN_SOURCE = (
+    REPO / "provision/arch/etc/systemd/system/plymouth-quit.service.d/90-retain-splash.conf"
+)
+PLYMOUTH_DROPIN_DESTINATION = Path(
+    "/etc/systemd/system/plymouth-quit.service.d/90-retain-splash.conf"
+)
+GREETD_DROPIN_SOURCE = (
+    REPO / "provision/arch/etc/systemd/system/greetd.service.d/90-handoff-backdrop.conf"
+)
+GREETD_DROPIN_DESTINATION = Path(
+    "/etc/systemd/system/greetd.service.d/90-handoff-backdrop.conf"
+)
+FILL_FB_SOURCE = REPO / "provision/arch/libexec/dotfiles-fill-fb"
+FILL_FB_DESTINATION = Path("/usr/local/libexec/dotfiles-fill-fb")
+SYSTEMD_CAT = "/usr/bin/systemd-cat"
+GREETER_LOG_TAG = "canopa-greeter"
+SESSION_LOG_TAG = "canopa-session"
+CANOPA_SESSION_BIN = "/usr/bin/canopa-session"
+
+
+def _is_systemd_cat(command):
+    tokens = shlex.split(command)
+    return bool(tokens) and Path(tokens[0]).name == "systemd-cat"
+
+
+def wrap_greeter_config(text):
+    """Route greetd's greeter stdout/stderr to journald so tty1 stays quiet."""
+    try:
+        parsed = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f"invalid greetd configuration: {error}") from error
+    section = parsed.get("default_session")
+    command = section.get("command") if isinstance(section, dict) else None
+    if not isinstance(command, str) or not command.strip():
+        raise ValueError("greetd configuration is missing [default_session].command")
+    if _is_systemd_cat(command):
+        return text
+    wrapped = f"{SYSTEMD_CAT} -t {GREETER_LOG_TAG} -- {command}"
+    lines = text.splitlines(keepends=True)
+    current_section = None
+    replaced = 0
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        header = re.match(r"^\[([^\]]+)\]\s*(?:#.*)?$", stripped)
+        if header:
+            current_section = header.group(1).strip()
+            continue
+        if current_section == "default_session":
+            match = re.match(
+                r'^([ \t]*command[ \t]*=[ \t]*)(?:"(?:\\.|[^"\\])*"|\'[^\']*\')([ \t]*(?:#.*)?)\r?\n?$',
+                line,
+            )
+            if match:
+                newline = "\n" if line.endswith("\n") else ""
+                lines[index] = f"{match.group(1)}{json.dumps(wrapped)}{match.group(2)}{newline}"
+                replaced += 1
+    if replaced != 1:
+        raise ValueError("expected a single [default_session].command line in greetd configuration")
+    updated = "".join(lines)
+    if tomllib.loads(updated).get("default_session", {}).get("command") != wrapped:
+        raise ValueError("wrapped greetd configuration did not parse to the expected command")
+    return updated
+
+
+def wrap_session_desktop(text):
+    """Route Canopa session wrapper stdout/stderr to journald so tty1 stays quiet."""
+    lines = text.splitlines(keepends=True)
+    current_section = None
+    replaced = 0
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        header = re.match(r"^\[([^\]]+)\]$", stripped)
+        if header:
+            current_section = header.group(1).strip()
+            continue
+        if current_section == "Desktop Entry" and line.startswith("Exec="):
+            value = line.split("=", 1)[1].strip()
+            if not value:
+                raise ValueError("canopa.desktop has an empty Exec entry")
+            if _is_systemd_cat(value):
+                return text
+            newline = "\n" if line.endswith("\n") else ""
+            lines[index] = f"Exec={SYSTEMD_CAT} -t {SESSION_LOG_TAG} -- {value}{newline}"
+            replaced += 1
+    if replaced != 1:
+        raise ValueError("canopa.desktop is missing a single [Desktop Entry] Exec line")
+    return "".join(lines)
+
+
+def canopa_session_matches(session):
+    """Accept either the packaged Canopa session or its systemd-cat-wrapped override."""
+    argv = session.get("argv")
+    return argv in (
+        [CANOPA_SESSION_BIN],
+        [SYSTEMD_CAT, "-t", SESSION_LOG_TAG, "--", CANOPA_SESSION_BIN],
+    )
+
+
+def _write_managed_file(destination, contents, mode):
+    created_dir = not destination.parent.exists()
+    destination.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    if created_dir:
+        destination.parent.chmod(0o755)
+    destination.write_text(contents)
+    destination.chmod(mode)
 
 
 def main(argv=None):
@@ -30,16 +141,37 @@ def main(argv=None):
             return
     if not SOURCE.is_file():
         raise RuntimeError("install the matching canopa-login package and re-run setup; see docs/setup.md")
-    if DESTINATION.is_symlink():
-        raise RuntimeError("review the existing greetd configuration symlink before replacing it")
+    if not SESSION_SOURCE.is_file():
+        raise RuntimeError("install the matching canopa package and re-run setup; see docs/setup.md")
+    if not PLYMOUTH_DROPIN_SOURCE.is_file():
+        raise RuntimeError(f"missing Plymouth handoff drop-in: {PLYMOUTH_DROPIN_SOURCE}")
+    if not GREETD_DROPIN_SOURCE.is_file():
+        raise RuntimeError(f"missing greetd backdrop drop-in: {GREETD_DROPIN_SOURCE}")
+    if not FILL_FB_SOURCE.is_file():
+        raise RuntimeError(f"missing framebuffer helper: {FILL_FB_SOURCE}")
+    managed_files = [
+        (DESTINATION, SOURCE, wrap_greeter_config(SOURCE.read_text()), 0o644, "config.toml"),
+        (SESSION_DESTINATION, SESSION_SOURCE, wrap_session_desktop(SESSION_SOURCE.read_text()),
+         0o644, "canopa.desktop"),
+        (PLYMOUTH_DROPIN_DESTINATION, PLYMOUTH_DROPIN_SOURCE,
+         PLYMOUTH_DROPIN_SOURCE.read_text(), 0o644, "90-retain-splash.conf"),
+        (GREETD_DROPIN_DESTINATION, GREETD_DROPIN_SOURCE,
+         GREETD_DROPIN_SOURCE.read_text(), 0o644, "90-handoff-backdrop.conf"),
+        (FILL_FB_DESTINATION, FILL_FB_SOURCE,
+         FILL_FB_SOURCE.read_text(), 0o755, "dotfiles-fill-fb"),
+    ]
+    for destination, _, _, _, _ in managed_files:
+        if destination.is_symlink():
+            raise RuntimeError(f"review the existing symlink before replacing it: {destination}")
     if args.if_unconfigured and os.geteuid() != 0:
         subprocess.run(["sudo", str(Path(__file__).resolve()), "--apply", "--if-unconfigured"], check=True)
         return
-    original = DESTINATION.read_text() if DESTINATION.exists() else ""
-    updated = SOURCE.read_text()
-    print("".join(difflib.unified_diff(original.splitlines(True), updated.splitlines(True),
-                                    fromfile=str(DESTINATION), tofile=str(SOURCE))))
-    print("Select greetd as the display manager and boot to graphical.target.")
+    for destination, source, updated, _, _ in managed_files:
+        original = destination.read_text() if destination.exists() else ""
+        print("".join(difflib.unified_diff(original.splitlines(True), updated.splitlines(True),
+                                        fromfile=str(destination), tofile=str(source))), end="")
+    print("Select greetd as the display manager, keep Plymouth splash through handoff, "
+          "disable getty@tty1 and boot to graphical.target.")
     if not args.apply:
         print("Preview only. ./setup login --apply backs up configuration and selects greetd.")
         return
@@ -51,32 +183,39 @@ def main(argv=None):
     if args.if_unconfigured:
         sessions = subprocess.run(["/usr/bin/canopa-greeter", "list-sessions"], capture_output=True,
                                   text=True, check=True)
-        if not any(session.get("argv") == ["/usr/bin/canopa-session"] for session in json.loads(sessions.stdout)):
+        if not any(canopa_session_matches(session) for session in json.loads(sessions.stdout)):
             raise RuntimeError("Canopa Greeter cannot find the packaged Canopa session. "
                                "Check /usr/share/wayland-sessions/canopa.desktop and /etc/canopa/greeter.kdl.")
     boot_target = subprocess.run(["systemctl", "get-default"], capture_output=True,
                                  text=True, check=True).stdout.strip()
+    getty_tty1_state = subprocess.run(["systemctl", "is-enabled", "getty@tty1.service"],
+                                      capture_output=True, text=True, check=False).stdout.strip()
+    getty_tty1_enabled = getty_tty1_state == "enabled"
     manager = Path("/etc/systemd/system/display-manager.service")
     previous = os.readlink(manager) if manager.is_symlink() else ""
     old_unit = Path(previous).name if previous else ""
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     backup = Path("/var/backups/dotfiles-canopa-login") / stamp
     backup.mkdir(mode=0o700, parents=True)
-    if DESTINATION.exists():
-        shutil.copy2(DESTINATION, backup / "config.toml")
+    for destination, _, _, _, backup_name in managed_files:
+        if destination.exists():
+            shutil.copy2(destination, backup / backup_name)
     (backup / "previous-display-manager").write_text(
         previous + "\n" if previous else "none\n")
     (backup / "previous-boot-target").write_text(boot_target + "\n")
-    DESTINATION.parent.mkdir(parents=True, exist_ok=True)
+    (backup / "previous-getty-tty1").write_text((getty_tty1_state or "unknown") + "\n")
     replace_manager = old_unit and old_unit != "greetd.service"
     enable = ["systemctl", "enable"]
     if not args.if_unconfigured:
         enable.append("--force")
     try:
-        shutil.copyfile(SOURCE, DESTINATION)
-        DESTINATION.chmod(0o644)
+        for destination, _, updated, mode, _ in managed_files:
+            _write_managed_file(destination, updated, mode)
+        subprocess.run(["systemctl", "daemon-reload"], check=True)
         if boot_target != "graphical.target":
             subprocess.run(["systemctl", "set-default", "graphical.target"], check=True)
+        if getty_tty1_enabled:
+            subprocess.run(["systemctl", "disable", "getty@tty1.service"], check=True)
         if replace_manager and not args.if_unconfigured:
             subprocess.run(["systemctl", "disable", old_unit], check=True)
         subprocess.run(enable + ["greetd.service"], check=True)
@@ -85,10 +224,15 @@ def main(argv=None):
             subprocess.run(["systemctl", "enable", "--force", old_unit], check=False)
         elif not previous and manager.is_symlink() and Path(os.readlink(manager)).name == "greetd.service":
             subprocess.run(["systemctl", "disable", "greetd.service"], check=False)
-        if (backup / "config.toml").is_file():
-            shutil.copy2(backup / "config.toml", DESTINATION)
-        else:
-            DESTINATION.unlink(missing_ok=True)
+        if getty_tty1_enabled:
+            subprocess.run(["systemctl", "enable", "getty@tty1.service"], check=False)
+        for destination, _, _, _, backup_name in managed_files:
+            backed_up = backup / backup_name
+            if backed_up.is_file():
+                shutil.copy2(backed_up, destination)
+            else:
+                destination.unlink(missing_ok=True)
+        subprocess.run(["systemctl", "daemon-reload"], check=False)
         if boot_target != "graphical.target":
             subprocess.run(["systemctl", "set-default", boot_target], check=False)
         raise

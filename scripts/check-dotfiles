@@ -113,6 +113,7 @@ def check_profile(fixture, source, work):
     package_script = rendered[".chezmoiscripts/" + package_name]["contents"]
     if arch:
         assert "systemctl --user enable ssh-agent.service" in script
+        assert 'loginctl enable-linger "$(id -un)"' in script
         # sudo is requested only for system units that are not enabled yet.
         sudo_lines = [line.strip() for line in script.splitlines() if line.strip().startswith("sudo ")]
         assert sudo_lines == ['sudo systemctl enable "${pending[@]}"'], sudo_lines
@@ -217,8 +218,9 @@ def main():
         if path.is_file():
             validate_file(path, path.read_text())
     validate_file(REPO / "setup", (REPO / "setup").read_text())
-    snapshot_helper = REPO / "provision/arch/libexec/dotfiles-snapshot"
-    validate_file(snapshot_helper, snapshot_helper.read_text())
+    for helper in sorted((REPO / "provision/arch/libexec").iterdir()):
+        if helper.is_file():
+            validate_file(helper, helper.read_text())
     print("PASS helper regressions and repository scripts")
     for executable in ("niri", "canopa", "canopa-settings", "desktop-file-validate"):
         if not shutil.which(executable):

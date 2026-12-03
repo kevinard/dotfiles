@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Fill a Linux framebuffer device with a solid RGB color (default #10191d)."""
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import struct
+import sys
+
+FBIOGET_VSCREENINFO = 0x4600
+FBIOGET_FSCREENINFO = 0x4602
+VAR_SCREENINFO_SIZE = 160
+FIX_SCREENINFO_SIZE = 80
+FIX_UNPACK_FMT = "@16sL4I3HI"
+
+
+def parse_color(value):
+    """Parse a 6-digit hex RGB color, with or without a leading '#'."""
+    text = value.strip().lstrip("#")
+    if len(text) != 6:
+        raise ValueError(f"expected 6-digit hex RGB color, got {value!r}")
+    return int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16)
+
+
+def pack_pixel(red_val, green_val, blue_val, bpp, red, green, blue, transp, byteorder=sys.byteorder):
+    """Encode an 8-bit RGB triple into the framebuffer's native pixel layout."""
+    if bpp not in (16, 24, 32):
+        raise ValueError(f"unsupported bits_per_pixel: {bpp}")
+
+    def channel(val, field):
+        offset, length, _ = field
+        if length == 0:
+            return 0
+        scaled = (val * ((1 << length) - 1) + 127) // 255
+        return scaled << offset
+
+    pixel = (
+        channel(red_val, red)
+        | channel(green_val, green)
+        | channel(blue_val, blue)
+        | channel(255, transp)
+    )
+    return pixel.to_bytes(bpp // 8, byteorder)
+
+
+def decode_geometry(var_buf, fix_buf):
+    """Extract resolution, stride, buffer size and pixel bitfields from fbdev ioctl buffers."""
+    xres, yres, xres_virtual, yres_virtual = struct.unpack_from("=4I", var_buf, 0)
+    (bpp,) = struct.unpack_from("=I", var_buf, 24)
+    red = struct.unpack_from("=3I", var_buf, 32)
+    green = struct.unpack_from("=3I", var_buf, 44)
+    blue = struct.unpack_from("=3I", var_buf, 56)
+    transp = struct.unpack_from("=3I", var_buf, 68)
+    unpacked_fix = struct.unpack_from(FIX_UNPACK_FMT, fix_buf)
+    smem_len, line_length = unpacked_fix[2], unpacked_fix[-1]
+    width = xres_virtual or xres
+    height = yres_virtual or yres
+    if not (width and height and smem_len and line_length):
+        raise ValueError("framebuffer reported empty geometry")
+    return {
+        "width": width,
+        "height": height,
+        "bpp": bpp,
+        "red": red,
+        "green": green,
+        "blue": blue,
+        "transp": transp,
+        "smem_len": smem_len,
+        "line_length": line_length,
+    }
+
+
+def render_buffer(color, geometry, byteorder=sys.byteorder):
+    """Build the full framebuffer payload for a solid RGB color."""
+    pixel = pack_pixel(
+        *color,
+        bpp=geometry["bpp"],
+        red=geometry["red"],
+        green=geometry["green"],
+        blue=geometry["blue"],
+        transp=geometry["transp"],
+        byteorder=byteorder,
+    )
+    row = pixel * geometry["width"]
+    stride = geometry["line_length"]
+    if len(row) < stride:
+        row += b"\x00" * (stride - len(row))
+    else:
+        row = row[:stride]
+    total = min(geometry["smem_len"], stride * geometry["height"])
+    rows, remainder = divmod(total, stride)
+    return row * rows + row[:remainder]
+
+
+def fill_framebuffer(device, color):
+    """Fill a Linux fbdev device using its ioctl-reported geometry and pixel layout."""
+    fd = os.open(device, os.O_RDWR)
+    try:
+        var_buf = bytearray(VAR_SCREENINFO_SIZE)
+        fix_buf = bytearray(FIX_SCREENINFO_SIZE)
+        fcntl.ioctl(fd, FBIOGET_VSCREENINFO, var_buf, True)
+        fcntl.ioctl(fd, FBIOGET_FSCREENINFO, fix_buf, True)
+        payload = render_buffer(color, decode_geometry(var_buf, fix_buf))
+        view = memoryview(payload)
+        offset = 0
+        while offset < len(view):
+            written = os.pwrite(fd, view[offset:], offset)
+            if written <= 0:
+                raise OSError("short write to framebuffer")
+            offset += written
+    finally:
+        os.close(fd)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("color", nargs="?", default="10191d", help="6-digit hex RGB color (default: 10191d)")
+    parser.add_argument("--device", type=Path, default=Path("/dev/fb0"), help="framebuffer device path")
+    args = parser.parse_args(argv)
+    if not args.device.exists():
+        return 0
+    fill_framebuffer(args.device, parse_color(args.color))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError) as error:
+        print(f"dotfiles-fill-fb: {error}", file=sys.stderr)
+        raise SystemExit(1)

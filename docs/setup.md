@@ -111,12 +111,14 @@ systemctl enable NetworkManager NetworkManager-dispatcher systemd-resolved \
 
 ## 5. UKIs and boot entries (chroot)
 
+Swap `i915` for `amdgpu` in `/etc/mkinitcpio.conf` on AMD.
+
 ```bash
 install -m0644 "$p/mkinitcpio.conf" "$p/mkinitcpio-fallback.conf" /etc/
 install -m0644 "$p/mkinitcpio.d/"{linux,linux-lts}.preset /etc/mkinitcpio.d/
 args="rd.luks.name=$(cryptsetup luksUUID "$luks")=root root=/dev/mapper/root rootfstype=btrfs rootflags=subvol=@ rw"
 echo "$args plymouth.enable=0" > /etc/kernel/cmdline        # LTS fallback, text prompt
-echo "$args quiet splash" > /etc/kernel/cmdline-linux       # primary, Plymouth
+echo "$args quiet splash vt.global_cursor_default=0 fbcon=vc:2-6" > /etc/kernel/cmdline-linux # primary, Plymouth
 mkdir -p /efi/EFI/Linux && mkinitcpio -P
 
 part=$(lsblk -dno PARTN "$esp")

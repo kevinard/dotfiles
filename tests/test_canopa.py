@@ -3,10 +3,13 @@ from contextlib import redirect_stdout
 import importlib.machinery
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import runpy
 import shutil
+import stat
+import struct
 import subprocess
 import tempfile
 from types import SimpleNamespace
@@ -148,29 +151,95 @@ class CanopaInstall(unittest.TestCase):
                     self.assertFalse((root / 'gnupg').exists())
 
 
+PACKAGED_GREETD = """# Packaged Canopa greetd config
+[terminal]
+vt = 1
+
+[default_session]
+command = "dbus-run-session /usr/bin/canopa-greeter session --compositor niri"
+user = "canopa-greeter"
+"""
+
+PACKAGED_SESSION = """[Desktop Entry]
+Name=Canopa
+Comment[fr]=Environnement de bureau Canopa
+Exec=/usr/bin/canopa-session
+TryExec=/usr/lib/canopa/niri
+Type=Application
+DesktopNames=canopa;niri;
+"""
+
+
 class CanopaLogin(unittest.TestCase):
+    def test_wrappers_route_stdout_to_journal_and_are_idempotent(self):
+        provision = load('provision-canopa-login')
+        wrapped_greetd = provision.wrap_greeter_config(PACKAGED_GREETD)
+        self.assertIn(
+            'command = "/usr/bin/systemd-cat -t canopa-greeter -- dbus-run-session '
+            '/usr/bin/canopa-greeter session --compositor niri"\n',
+            wrapped_greetd,
+        )
+        self.assertEqual(len(wrapped_greetd.splitlines()), len(PACKAGED_GREETD.splitlines()))
+        self.assertEqual(provision.wrap_greeter_config(wrapped_greetd), wrapped_greetd)
+
+        wrapped_session = provision.wrap_session_desktop(PACKAGED_SESSION)
+        self.assertIn('Comment[fr]=Environnement de bureau Canopa\n', wrapped_session)
+        self.assertIn(
+            'Exec=/usr/bin/systemd-cat -t canopa-session -- /usr/bin/canopa-session\n',
+            wrapped_session,
+        )
+        self.assertEqual(provision.wrap_session_desktop(wrapped_session), wrapped_session)
+
+        with self.assertRaises(ValueError):
+            provision.wrap_greeter_config('[terminal]\nvt = 1\n')
+        with self.assertRaises(ValueError):
+            provision.wrap_session_desktop('[Desktop Entry]\nName=Canopa\n')
+
     def test_preview_does_not_write_configuration_or_select_a_display_manager(self):
         provision = load('provision-canopa-login')
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source, destination = root / 'packaged.toml', root / 'greetd.toml'
-            source.write_text('new login\n')
+            source = root / 'packaged.toml'
+            destination = root / 'greetd.toml'
+            session_source = root / 'packaged-canopa.desktop'
+            session_destination = root / 'local-canopa.desktop'
+            plymouth_destination = root / '90-retain-splash.conf'
+            greetd_dropin_destination = root / '90-handoff-backdrop.conf'
+            fill_fb_destination = root / 'dotfiles-fill-fb'
+            source.write_text(PACKAGED_GREETD)
             destination.write_text('existing login\n')
-            with patch.object(provision, 'SOURCE', source), patch.object(provision, 'DESTINATION', destination), \
-                    patch.object(provision.subprocess, 'run') as commands, \
-                    patch.object(provision.shutil, 'copyfile') as copy, redirect_stdout(io.StringIO()):
+            session_source.write_text(PACKAGED_SESSION)
+            with patch.object(provision, 'SOURCE', source), \
+                    patch.object(provision, 'DESTINATION', destination), \
+                    patch.object(provision, 'SESSION_SOURCE', session_source), \
+                    patch.object(provision, 'SESSION_DESTINATION', session_destination), \
+                    patch.object(provision, 'PLYMOUTH_DROPIN_DESTINATION', plymouth_destination), \
+                    patch.object(provision, 'GREETD_DROPIN_DESTINATION', greetd_dropin_destination), \
+                    patch.object(provision, 'FILL_FB_DESTINATION', fill_fb_destination), \
+                    patch.object(provision.subprocess, 'run') as commands, redirect_stdout(io.StringIO()):
                 provision.main([])
             commands.assert_not_called()
-            copy.assert_not_called()
             self.assertEqual(destination.read_text(), 'existing login\n')
+            self.assertFalse(session_destination.exists())
+            self.assertFalse(plymouth_destination.exists())
+            self.assertFalse(greetd_dropin_destination.exists())
+            self.assertFalse(fill_fb_destination.exists())
 
     def test_apply_validates_first_backs_up_manager_and_does_not_restart_it(self):
         provision = load('provision-canopa-login')
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source, destination = root / 'packaged.toml', root / 'greetd.toml'
-            source.write_text('new login\n')
+            source = root / 'packaged.toml'
+            destination = root / 'etc/greetd/config.toml'
+            session_source = root / 'packaged-canopa.desktop'
+            session_destination = root / 'usr/local/share/wayland-sessions/canopa.desktop'
+            plymouth_destination = root / 'etc/systemd/system/plymouth-quit.service.d/90-retain-splash.conf'
+            greetd_dropin_destination = root / 'etc/systemd/system/greetd.service.d/90-handoff-backdrop.conf'
+            fill_fb_destination = root / 'usr/local/libexec/dotfiles-fill-fb'
+            source.write_text(PACKAGED_GREETD)
+            destination.parent.mkdir(parents=True)
             destination.write_text('existing login\n')
+            session_source.write_text(PACKAGED_SESSION)
             manager = root / 'etc/systemd/system/display-manager.service'
             manager.parent.mkdir(parents=True)
             manager.symlink_to('/usr/lib/systemd/system/sddm.service')
@@ -180,20 +249,43 @@ class CanopaLogin(unittest.TestCase):
                 return root / str(value).lstrip('/') if str(value).startswith(('/etc/', '/var/')) else Path(value)
 
             def execute(argv, **kwargs):
-                return subprocess.CompletedProcess(argv, 0, stdout='graphical.target\n')
+                if argv[:2] == ['systemctl', 'get-default']:
+                    return subprocess.CompletedProcess(argv, 0, stdout='graphical.target\n')
+                if argv[:2] == ['systemctl', 'is-enabled']:
+                    return subprocess.CompletedProcess(argv, 0, stdout='enabled\n')
+                return subprocess.CompletedProcess(argv, 0, stdout='')
 
-            with patch.object(provision, 'SOURCE', source), patch.object(provision, 'DESTINATION', destination), \
+            with patch.object(provision, 'SOURCE', source), \
+                    patch.object(provision, 'DESTINATION', destination), \
+                    patch.object(provision, 'SESSION_SOURCE', session_source), \
+                    patch.object(provision, 'SESSION_DESTINATION', session_destination), \
+                    patch.object(provision, 'PLYMOUTH_DROPIN_DESTINATION', plymouth_destination), \
+                    patch.object(provision, 'GREETD_DROPIN_DESTINATION', greetd_dropin_destination), \
+                    patch.object(provision, 'FILL_FB_DESTINATION', fill_fb_destination), \
                     patch.object(provision, 'Path', side_effect=isolated_path), \
                     patch.object(provision.os, 'geteuid', return_value=0), \
-                    patch.object(provision.subprocess, 'run', side_effect=execute) as commands, redirect_stdout(io.StringIO()):
+                    patch.object(provision.subprocess, 'run', side_effect=execute) as commands, \
+                    redirect_stdout(io.StringIO()):
                 provision.main(['--apply'])
-            self.assertEqual(destination.read_text(), 'new login\n')
+            self.assertIn('/usr/bin/systemd-cat -t canopa-greeter -- ', destination.read_text())
+            self.assertIn(
+                'Exec=/usr/bin/systemd-cat -t canopa-session -- /usr/bin/canopa-session\n',
+                session_destination.read_text(),
+            )
+            self.assertIn('plymouth quit --retain-splash', plymouth_destination.read_text())
+            self.assertIn('/usr/local/libexec/dotfiles-fill-fb 10191d', greetd_dropin_destination.read_text())
+            self.assertEqual(stat.S_IMODE(fill_fb_destination.stat().st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE(greetd_dropin_destination.stat().st_mode), 0o644)
             backups = list((root / 'var/backups/dotfiles-canopa-login').iterdir())
             self.assertEqual((backups[0] / 'config.toml').read_text(), 'existing login\n')
             self.assertEqual((backups[0] / 'previous-display-manager').read_text(), '/usr/lib/systemd/system/sddm.service\n')
+            self.assertEqual((backups[0] / 'previous-getty-tty1').read_text(), 'enabled\n')
             self.assertEqual([call.args[0] for call in commands.call_args_list], [
                 ['/usr/bin/canopa-greeter', '--canopa-config', '/etc/canopa/greeter.kdl', 'check-config'],
                 ['systemctl', 'get-default'],
+                ['systemctl', 'is-enabled', 'getty@tty1.service'],
+                ['systemctl', 'daemon-reload'],
+                ['systemctl', 'disable', 'getty@tty1.service'],
                 ['systemctl', 'disable', 'sddm.service'],
                 ['systemctl', 'enable', '--force', 'greetd.service']])
 
@@ -209,46 +301,109 @@ class CanopaLogin(unittest.TestCase):
         provision = load('provision-canopa-login')
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source, destination = root / 'packaged.toml', root / 'etc/greetd/config.toml'
-            source.write_text('packaged login\n')
+            source = root / 'packaged.toml'
+            destination = root / 'etc/greetd/config.toml'
+            session_source = root / 'packaged-canopa.desktop'
+            session_destination = root / 'usr/local/share/wayland-sessions/canopa.desktop'
+            plymouth_destination = root / 'etc/systemd/system/plymouth-quit.service.d/90-retain-splash.conf'
+            greetd_dropin_destination = root / 'etc/systemd/system/greetd.service.d/90-handoff-backdrop.conf'
+            fill_fb_destination = root / 'usr/local/libexec/dotfiles-fill-fb'
+            source.write_text(PACKAGED_GREETD)
+            session_source.write_text(PACKAGED_SESSION)
             destination.parent.mkdir(parents=True)
             (root / 'etc/arch-release').touch()
 
             def isolated_path(value):
                 return root / str(value).lstrip('/') if str(value).startswith(('/etc/', '/var/')) else Path(value)
 
-            for fail in (True, False):
+            for fail, session_argv in (
+                (True, ['/usr/bin/canopa-session']),
+                (False, ['/usr/bin/systemd-cat', '-t', 'canopa-session', '--', '/usr/bin/canopa-session']),
+            ):
                 with self.subTest(enable_fails=fail):
                     def execute(argv, **kwargs):
                         if argv[1] == 'show':
                             return subprocess.CompletedProcess(argv, 0, stdout='not-found\n')
                         if argv[1] == 'list-sessions':
-                            return subprocess.CompletedProcess(argv, 0, stdout='[{"argv":["/usr/bin/canopa-session"]}]')
+                            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([{'argv': session_argv}]))
                         if argv[1] == 'get-default':
                             return subprocess.CompletedProcess(argv, 0, stdout='multi-user.target\n')
-                        if argv[1] == 'enable' and fail:
+                        if argv[1] == 'is-enabled':
+                            return subprocess.CompletedProcess(argv, 0, stdout='enabled\n')
+                        if argv[1] == 'enable' and argv[-1] == 'greetd.service' and fail:
                             raise subprocess.CalledProcessError(1, argv)
                         return subprocess.CompletedProcess(argv, 0)
 
-                    with patch.object(provision, 'SOURCE', source), patch.object(provision, 'DESTINATION', destination), \
+                    with patch.object(provision, 'SOURCE', source), \
+                            patch.object(provision, 'DESTINATION', destination), \
+                            patch.object(provision, 'SESSION_SOURCE', session_source), \
+                            patch.object(provision, 'SESSION_DESTINATION', session_destination), \
+                            patch.object(provision, 'PLYMOUTH_DROPIN_DESTINATION', plymouth_destination), \
+                            patch.object(provision, 'GREETD_DROPIN_DESTINATION', greetd_dropin_destination), \
+                            patch.object(provision, 'FILL_FB_DESTINATION', fill_fb_destination), \
                             patch.object(provision, 'Path', side_effect=isolated_path), \
                             patch.object(provision.os, 'geteuid', return_value=0), \
-                            patch.object(provision.subprocess, 'run', side_effect=execute) as commands, redirect_stdout(io.StringIO()):
+                            patch.object(provision.subprocess, 'run', side_effect=execute) as commands, \
+                            redirect_stdout(io.StringIO()):
                         if fail:
                             with self.assertRaises(subprocess.CalledProcessError):
                                 provision.main(['--apply', '--if-unconfigured'])
                         else:
                             provision.main(['--apply', '--if-unconfigured'])
                     boot_commands = [
+                        ['systemctl', 'daemon-reload'],
                         ['systemctl', 'set-default', 'graphical.target'],
+                        ['systemctl', 'disable', 'getty@tty1.service'],
                         ['systemctl', 'enable', 'greetd.service'],
                     ]
                     if fail:
-                        boot_commands.append(['systemctl', 'set-default', 'multi-user.target'])
+                        boot_commands.extend([
+                            ['systemctl', 'enable', 'getty@tty1.service'],
+                            ['systemctl', 'daemon-reload'],
+                            ['systemctl', 'set-default', 'multi-user.target'],
+                        ])
                         self.assertFalse(destination.exists())
+                        self.assertFalse(session_destination.exists())
+                        self.assertFalse(plymouth_destination.exists())
+                        self.assertFalse(greetd_dropin_destination.exists())
+                        self.assertFalse(fill_fb_destination.exists())
                     else:
-                        self.assertEqual(destination.read_text(), 'packaged login\n')
-                    self.assertEqual([call.args[0] for call in commands.call_args_list[4:]], boot_commands)
+                        self.assertIn('/usr/bin/systemd-cat -t canopa-greeter -- ', destination.read_text())
+                        self.assertTrue(session_destination.is_file())
+                        self.assertTrue(plymouth_destination.is_file())
+                        self.assertTrue(greetd_dropin_destination.is_file())
+                        self.assertTrue(fill_fb_destination.is_file())
+                    self.assertEqual([call.args[0] for call in commands.call_args_list[5:]], boot_commands)
+
+    def test_fill_framebuffer_helper_encodes_geometry_and_skips_missing_device(self):
+        loader = importlib.machinery.SourceFileLoader(
+            'dotfiles_fill_fb', str(REPO / 'provision/arch/libexec/dotfiles-fill-fb')
+        )
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        helper = importlib.util.module_from_spec(spec)
+        loader.exec_module(helper)
+
+        self.assertEqual(helper.parse_color('#10191d'), (0x10, 0x19, 0x1D))
+        with self.assertRaises(ValueError):
+            helper.parse_color('xyz')
+
+        var_buf = bytearray(helper.VAR_SCREENINFO_SIZE)
+        fix_buf = bytearray(helper.FIX_SCREENINFO_SIZE)
+        struct.pack_into('=4I', var_buf, 0, 2, 2, 2, 2)
+        struct.pack_into('=I', var_buf, 24, 32)
+        struct.pack_into('=3I', var_buf, 32, 16, 8, 0)  # red
+        struct.pack_into('=3I', var_buf, 44, 8, 8, 0)   # green
+        struct.pack_into('=3I', var_buf, 56, 0, 8, 0)   # blue
+        struct.pack_into('=3I', var_buf, 68, 24, 8, 0)  # transp
+        # 2 pixels * 4 bytes = 8, plus 4 bytes of row stride padding -> 12 bytes/row * 2 rows = 24 bytes
+        struct.pack_into('=I', fix_buf, 24, 24)
+        struct.pack_into('=I', fix_buf, 48, 12)
+        geometry = helper.decode_geometry(var_buf, fix_buf)
+        expected_row = b'\x1d\x19\x10\xff' * 2 + b'\x00' * 4
+        self.assertEqual(helper.render_buffer((0x10, 0x19, 0x1D), geometry, byteorder='little'), expected_row * 2)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            self.assertEqual(helper.main(['10191d', '--device', str(Path(temporary) / 'missing-fb')]), 0)
 
 
 class CanopaAskpass(unittest.TestCase):
