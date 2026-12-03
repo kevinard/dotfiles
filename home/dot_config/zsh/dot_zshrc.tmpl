@@ -53,7 +53,6 @@ alias fournill="ledger --file ~/fournill/ledger/main.journal"
 
 alias wget="wget --hsts-file=${XDG_DATA_HOME:-$HOME/.local/share}/wget-hsts"
 if (( $+commands[mise] )); then eval "$(mise activate zsh)"; fi
-if [[ -t 0 ]] && (( $+commands[gpg-connect-agent] )); then
-    export GPG_TTY=$(tty)
-    gpg-connect-agent updatestartuptty /bye >/dev/null
+if [[ -t 0 ]]; then
+    export GPG_TTY="${TTY:-$(tty)}"
 fi
