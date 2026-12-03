@@ -130,11 +130,14 @@ def check_profile(fixture, source, work):
         assert {"oo7", "niri"} <= installed
         assert installed.isdisjoint({"waybar", "rofi", "thunar", "sddm", "clang", "cmake", "greetd", "cage", "meson", "libva-intel-driver"})
         assert ("rustup" in installed) == scheduler
-        xps9315_packages = {"sof-firmware", "libcamera", "pipewire-libcamera", "gst-plugin-libcamera", "fprintd", "bolt"}
+        xps9315_packages = {"sof-firmware", "libcamera", "pipewire-libcamera", "pipewire-v4l2", "gst-plugin-libcamera", "fprintd", "bolt"}
         if data.get("machineProfile", "none") == "xps9315":
             assert xps9315_packages <= installed
         else:
             assert installed.isdisjoint(xps9315_packages)
+        assert 'user_pref("media.webrtc.camera.allow-pipewire", true);' in rendered[".config/mozilla/firefox/personal.profile/user.js"]["contents"]
+        assert "WebRtcPipeWireCamera" in rendered[".config/chromium-flags.conf"]["contents"]
+        assert "WebRtcPipeWireCamera" in rendered[".config/electron-flags.conf"]["contents"]
     if desktop == "niri" and shutil.which("niri"):
         run(["niri", "validate", "--config", str(destination / ".config/niri/config.kdl")])
     # The Canopa entry point includes Canopa's defaults, which use the fork's actions,
