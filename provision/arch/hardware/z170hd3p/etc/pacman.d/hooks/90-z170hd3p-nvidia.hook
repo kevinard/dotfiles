@@ -5,6 +5,7 @@ Operation=Remove
 Type=Package
 Target=nvidia-580xx-dkms
 Target=linux
+Target=linux-lts
 
 [Action]
 Description=Updating NVIDIA module in initcpio

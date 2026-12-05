@@ -131,7 +131,7 @@ def check_profile(fixture, source, work):
         assert installed.isdisjoint({"waybar", "rofi", "thunar", "sddm", "clang", "cmake", "greetd", "cage", "meson", "libva-intel-driver"})
         assert ("rustup" in installed) == scheduler
         xps9315_packages = {"sof-firmware", "libcamera", "pipewire-libcamera", "pipewire-v4l2", "gst-plugin-libcamera", "fprintd", "bolt"}
-        z170hd3p_packages = {"linux-headers", "dkms", "libva-nvidia-driver", "lm_sensors"}
+        z170hd3p_packages = {"linux-headers", "linux-lts", "linux-lts-headers", "dkms", "libva-nvidia-driver", "lm_sensors"}
         if data.get("machineProfile", "none") == "xps9315":
             assert xps9315_packages <= installed
         else:

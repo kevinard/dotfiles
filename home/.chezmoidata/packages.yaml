@@ -180,9 +180,11 @@ packages:
       - fprintd
       - bolt
       # Gigabyte Z170-HD3P tower: GTX 960 (GM206, nvidia-580xx-dkms from AUR),
-      # NVDEC VA-API and ITE IT8628E sensors.
+      # linux-lts fallback kernel, NVDEC VA-API and ITE IT8628E sensors.
       z170hd3p:
       - linux-headers
+      - linux-lts
+      - linux-lts-headers
       - dkms
       - libva-nvidia-driver
       - lm_sensors
