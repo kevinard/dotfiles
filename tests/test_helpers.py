@@ -24,23 +24,6 @@ def load(name):
     return module
 
 
-class EditorURLs(unittest.TestCase):
-    def setUp(self):
-        self.editor = load("open-in-editor.tmpl")
-
-    def test_percent_escapes_and_locations(self):
-        self.assertEqual(self.editor.parse_url("file-line-column:///tmp/file%20with%20spaces.txt:7:12"),
-                         ("/tmp/file with spaces.txt", 7, 12))
-        self.assertEqual(self.editor.parse_url("file:///tmp/file%3A42"), ("/tmp/file:42", None, None))
-        self.assertEqual(self.editor.parse_url("file://localhost/tmp/name:part.txt:8"),
-                         ("/tmp/name:part.txt", 8, None))
-
-    def test_rejects_remote_urls_and_invalid_locations(self):
-        for url in ("https://example.test/a", "file://remote/a", "file:///tmp/a:0", "file:///tmp/%00"):
-            with self.assertRaises(ValueError):
-                self.editor.parse_url(url)
-
-
 class Batteries(unittest.TestCase):
     def setUp(self):
         self.battery = load("check-low-battery")

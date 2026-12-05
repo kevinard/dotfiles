@@ -4,6 +4,7 @@ import sys
 
 # Managed keys win; keys that applications register (x-scheme-handler/...) survive.
 MANAGED = r"""{{ includeTemplate "mimeapps" . }}"""
+RETIRED_KEYS = {"x-scheme-handler/file-line-column"}
 
 
 def parse(text):
@@ -28,7 +29,8 @@ for section in current_order:
         order.append(section)
         merged[section] = {}
     for key, value in current[section].items():
-        merged[section].setdefault(key, value)
+        if key not in RETIRED_KEYS:
+            merged[section].setdefault(key, value)
 sys.stdout.write("\n".join(
     "\n".join([section] + [f"{key}={value}" for key, value in merged[section].items()]) + "\n"
     for section in order))

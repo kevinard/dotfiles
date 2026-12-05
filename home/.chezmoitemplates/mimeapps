@@ -31,4 +31,3 @@ application/x-extension-xhtml=firefox.desktop
 application/x-extension-xht=firefox.desktop
 image/jpeg=imv.desktop
 x-scheme-handler/tg=org.telegram.desktop.desktop
-x-scheme-handler/file-line-column=augmented-open.desktop

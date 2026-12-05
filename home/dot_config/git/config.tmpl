@@ -50,7 +50,7 @@
 [delta]
   features = catppuccin-{{ .themeFlavour }}{{ if ne .themeFlavour "latte" }} zebra-dark{{ end }}
   hyperlinks = true
-  hyperlinks-file-link-format = "file-line-column://{path}:{line}"
+  hyperlinks-file-link-format = "file://{host}{path}#{line}"
   navigate = true    # use n and N to move between diff sections
   line-numbers = true
   side-by-side = true

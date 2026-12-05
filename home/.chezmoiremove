@@ -1,6 +1,9 @@
 .local/bin/mise
 # Completion caches now live in $XDG_CACHE_HOME/zsh.
 .config/zsh/.zcompdump-*
+# Replaced by kitty's open-actions.conf.
+.local/bin/open-in-editor
+.local/share/applications/augmented-open.desktop
 {{ if eq .chezmoi.osRelease.id "arch" -}}
 .local/bin/hyprland-run-or-raise
 .local/bin/hyprland-samedir
