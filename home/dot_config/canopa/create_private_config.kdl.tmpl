@@ -13,7 +13,7 @@ shell {
     menus {
         menu "Applications" show-icons=#true prompt-id="shell-menu-launcher-prompt" {
             source "launcher" {
-                // `p name` opens a project in kitty + nvim.
+                // `p name` opens a project in foot + nvim.
                 extension "Projects" keyword="p" {
                     argv "{{ joinPath .chezmoi.homeDir ".local/bin/launcher-projects" }}"
                 }

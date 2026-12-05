@@ -46,6 +46,7 @@ packages:
     - ttf-jetbrains-mono
     - ripgrep
     - kitty
+    - foot
     - jq
     - playerctl
     - brightnessctl

@@ -38,7 +38,7 @@ if [[ -s "${ZDOTDIR:-$HOME}/oh-my-zsh/oh-my-zsh.sh" ]]; then
   source "${ZDOTDIR:-$HOME}/oh-my-zshrc.zsh"
 fi
 
-# Fix kitty terminal when using ssh
+# Use standard terminfo when SSHing from foot/kitty.
 alias ssh="TERM=xterm-256color ssh"
 alias vagrant="TERM=xterm-256color vagrant"
 
@@ -55,4 +55,43 @@ alias wget="wget --hsts-file=${XDG_DATA_HOME:-$HOME/.local/share}/wget-hsts"
 if (( $+commands[mise] )); then eval "$(mise activate zsh)"; fi
 if [[ -t 0 ]]; then
     export GPG_TTY="${TTY:-$(tty)}"
+fi
+
+# Foot shell integration: OSC 133 prompt/command markers and OSC 7 cwd tracking.
+if [[ $TERM == foot* ]]; then
+  autoload -Uz add-zsh-hook
+  _foot_cmd_running=0
+
+  _foot_osc7_cwd() {
+    local encoded="" ch hex i
+    local LC_ALL=C
+    for (( i = 1; i <= ${#PWD}; i++ )); do
+      ch=${PWD[i]}
+      if [[ $ch == [A-Za-z0-9._~/-] ]]; then
+        encoded+=$ch
+      else
+        printf -v hex '%%%02X' "'$ch"
+        encoded+=$hex
+      fi
+    done
+    print -n "\e]7;file://${HOST}${encoded}\e\\"
+  }
+
+  _foot_precmd() {
+    local rc=$?
+    if (( _foot_cmd_running )); then
+      print -n "\e]133;D;${rc}\e\\"
+      _foot_cmd_running=0
+    fi
+    print -Pn "\e]133;A\e\\"
+    _foot_osc7_cwd
+  }
+
+  _foot_preexec() {
+    _foot_cmd_running=1
+    print -n "\e]133;C\e\\"
+  }
+
+  add-zsh-hook precmd _foot_precmd
+  add-zsh-hook preexec _foot_preexec
 fi

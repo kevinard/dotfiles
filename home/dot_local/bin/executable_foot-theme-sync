@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Sync foot's dark/light theme with the XDG desktop portal color-scheme."""
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+
+PORTAL_DEST = "org.freedesktop.portal.Desktop"
+PORTAL_PATH = "/org/freedesktop/portal/desktop"
+SETTINGS_IFACE = "org.freedesktop.portal.Settings"
+APPEARANCE_NS = "org.freedesktop.appearance"
+COLOR_SCHEME_KEY = "color-scheme"
+MONITOR_MATCH = f"type='signal',interface='{SETTINGS_IFACE}',member='SettingChanged'"
+
+
+def unwrap_variant(value):
+    """Unwrap nested busctl JSON variant envelopes down to the scalar value."""
+    while isinstance(value, dict) and "data" in value:
+        inner = value["data"]
+        if value.get("type") == "v" and isinstance(inner, list) and len(inner) == 1:
+            value = inner[0]
+        else:
+            value = inner
+    return value
+
+
+def parse_read_one(raw):
+    """Extract the integer color-scheme from `busctl --json=short call ... ReadOne`."""
+    try:
+        value = unwrap_variant(json.loads(raw))
+    except (ValueError, TypeError):
+        return None
+    return value if isinstance(value, int) else None
+
+
+def parse_setting_changed(line):
+    """Extract the color-scheme integer from a busctl JSON SettingChanged line."""
+    try:
+        msg = json.loads(line)
+    except ValueError:
+        return None
+    if msg.get("interface") != SETTINGS_IFACE or msg.get("member") != "SettingChanged":
+        return None
+    data = (msg.get("payload") or {}).get("data")
+    if not isinstance(data, list) or len(data) != 3:
+        return None
+    namespace, key, variant = data
+    if namespace != APPEARANCE_NS or key != COLOR_SCHEME_KEY:
+        return None
+    value = unwrap_variant(variant)
+    return value if isinstance(value, int) else None
+
+
+def signal_for_scheme(scheme, *, initial=False):
+    """Map XDG color-scheme (0=none, 1=dark, 2=light) to foot's SIGUSR1/SIGUSR2."""
+    if scheme == 1:
+        return signal.SIGUSR1
+    if scheme == 2 or (scheme == 0 and not initial):
+        return signal.SIGUSR2
+    return None
+
+
+def foot_pids(proc_root=Path("/proc"), uid=None):
+    """Return PIDs of running `foot` processes owned by the current user."""
+    target_uid = os.getuid() if uid is None else uid
+    pids = []
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            if entry.stat().st_uid != target_uid:
+                continue
+            if (entry / "comm").read_text().strip() == "foot":
+                pids.append(int(entry.name))
+        except OSError:
+            continue
+    return pids
+
+
+def apply_scheme(scheme, *, initial=False, killer=os.kill, pid_finder=foot_pids):
+    """Signal all running foot processes to match the given portal color-scheme."""
+    sig = signal_for_scheme(scheme, initial=initial)
+    if sig is None:
+        return False
+    for pid in pid_finder():
+        try:
+            killer(pid, sig)
+        except OSError:
+            continue
+    return True
+
+
+def read_current_scheme():
+    """Query the current XDG portal color-scheme once on startup."""
+    result = subprocess.run(
+        [
+            "busctl", "--user", "--json=short", "call",
+            PORTAL_DEST, PORTAL_PATH, SETTINGS_IFACE,
+            "ReadOne", "ss", APPEARANCE_NS, COLOR_SCHEME_KEY,
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return parse_read_one(result.stdout)
+
+
+def main():
+    current = read_current_scheme()
+    if current is not None:
+        apply_scheme(current, initial=True)
+
+    monitor = subprocess.Popen(
+        ["busctl", "--user", "--json=short", "monitor", "--match", MONITOR_MATCH],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+
+    def stop(_signum, _frame):
+        monitor.terminate()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    try:
+        assert monitor.stdout is not None
+        for line in monitor.stdout:
+            scheme = parse_setting_changed(line)
+            if scheme is not None:
+                apply_scheme(scheme, initial=False)
+    finally:
+        if monitor.poll() is None:
+            monitor.terminate()
+            try:
+                monitor.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                monitor.kill()
+        if monitor.stdout is not None:
+            monitor.stdout.close()
+
+    return 0 if monitor.returncode in (0, -signal.SIGTERM, -signal.SIGINT) else monitor.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

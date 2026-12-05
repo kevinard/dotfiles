@@ -1,0 +1,106 @@
+{{- $darkName := ternary "mocha" .themeFlavour (eq .themeFlavour "latte") -}}
+{{- $dark := index .palettes $darkName -}}
+{{- $light := index .palettes "latte" -}}
+# vim: ft=dosini
+
+[main]
+font=monospace:size=11.9
+dpi-aware=no
+gamma-correct-blending=yes
+initial-color-theme={{ if eq .themeFlavour "latte" }}light{{ else }}dark{{ end }}
+box-drawings-uses-font-glyphs=no
+pad=6x4 center
+resize-by-cells=no
+
+[security]
+# Closest to kitty's read-clipboard-ask; local Neovim uses wl-clipboard directly.
+osc52=copy-enabled
+
+[bell]
+urgent=yes
+
+[mouse]
+hide-when-typing=yes
+
+[scrollback]
+lines=10000
+indicator-format=percentage
+
+[url]
+launch={{ joinPath .chezmoi.homeDir ".local/bin/foot-open-url" }} ${url}
+osc8-underline=always
+
+[regex:file-line]
+# Match plain path:line[:col] output (e.g. cargo/rustc diagnostics without OSC 8).
+regex=((/[A-Za-z0-9_.~-][A-Za-z0-9_./~-]*|[A-Za-z0-9_.~-]+/[A-Za-z0-9_./~-]+|[A-Za-z0-9_~-]+\.[A-Za-z0-9_.-]+):[0-9]+(:[0-9]+)?)
+launch={{ joinPath .chezmoi.homeDir ".local/bin/foot-open-url" }} ${match}
+
+[key-bindings]
+pipe-command-output=[wl-copy] Control+Shift+y
+show-urls-copy=Control+Mod1+o
+regex-launch=[file-line] Control+Shift+e
+color-theme-toggle=Control+Shift+t
+
+[colors-dark]
+background={{ trimPrefix "#" $dark.base | lower }}
+foreground={{ trimPrefix "#" $dark.text | lower }}
+cursor={{ trimPrefix "#" $dark.base | lower }} {{ trimPrefix "#" $dark.rosewater | lower }}
+selection-foreground={{ trimPrefix "#" $dark.base | lower }}
+selection-background={{ trimPrefix "#" $dark.rosewater | lower }}
+
+regular0={{ trimPrefix "#" $dark.black | lower }}
+regular1={{ trimPrefix "#" $dark.red | lower }}
+regular2={{ trimPrefix "#" $dark.green | lower }}
+regular3={{ trimPrefix "#" $dark.yellow | lower }}
+regular4={{ trimPrefix "#" $dark.blue | lower }}
+regular5={{ trimPrefix "#" $dark.pink | lower }}
+regular6={{ trimPrefix "#" $dark.teal | lower }}
+regular7={{ trimPrefix "#" $dark.subtext1 | lower }}
+
+bright0={{ trimPrefix "#" $dark.gray | lower }}
+bright1={{ trimPrefix "#" $dark.red | lower }}
+bright2={{ trimPrefix "#" $dark.green | lower }}
+bright3={{ trimPrefix "#" $dark.yellow | lower }}
+bright4={{ trimPrefix "#" $dark.blue | lower }}
+bright5={{ trimPrefix "#" $dark.pink | lower }}
+bright6={{ trimPrefix "#" $dark.teal | lower }}
+bright7={{ trimPrefix "#" $dark.subtext0 | lower }}
+
+urls={{ trimPrefix "#" $dark.rosewater | lower }}
+jump-labels={{ trimPrefix "#" $dark.base | lower }} {{ trimPrefix "#" $dark.peach | lower }}
+scrollback-indicator={{ trimPrefix "#" $dark.base | lower }} {{ trimPrefix "#" $dark.blue | lower }}
+search-box-no-match={{ trimPrefix "#" $dark.base | lower }} {{ trimPrefix "#" $dark.red | lower }}
+search-box-match={{ trimPrefix "#" $dark.base | lower }} {{ trimPrefix "#" $dark.yellow | lower }}
+flash={{ trimPrefix "#" $dark.yellow | lower }}
+
+[colors-light]
+background={{ trimPrefix "#" $light.base | lower }}
+foreground={{ trimPrefix "#" $light.text | lower }}
+cursor={{ trimPrefix "#" $light.base | lower }} {{ trimPrefix "#" $light.rosewater | lower }}
+selection-foreground={{ trimPrefix "#" $light.base | lower }}
+selection-background={{ trimPrefix "#" $light.rosewater | lower }}
+
+regular0={{ trimPrefix "#" $light.black | lower }}
+regular1={{ trimPrefix "#" $light.red | lower }}
+regular2={{ trimPrefix "#" $light.green | lower }}
+regular3={{ trimPrefix "#" $light.yellow | lower }}
+regular4={{ trimPrefix "#" $light.blue | lower }}
+regular5={{ trimPrefix "#" $light.pink | lower }}
+regular6={{ trimPrefix "#" $light.teal | lower }}
+regular7={{ trimPrefix "#" $light.surface2 | lower }}
+
+bright0={{ trimPrefix "#" $light.gray | lower }}
+bright1={{ trimPrefix "#" $light.red | lower }}
+bright2={{ trimPrefix "#" $light.green | lower }}
+bright3={{ trimPrefix "#" $light.yellow | lower }}
+bright4={{ trimPrefix "#" $light.blue | lower }}
+bright5={{ trimPrefix "#" $light.pink | lower }}
+bright6={{ trimPrefix "#" $light.teal | lower }}
+bright7={{ trimPrefix "#" $light.surface1 | lower }}
+
+urls={{ trimPrefix "#" $light.rosewater | lower }}
+jump-labels={{ trimPrefix "#" $light.base | lower }} {{ trimPrefix "#" $light.peach | lower }}
+scrollback-indicator={{ trimPrefix "#" $light.base | lower }} {{ trimPrefix "#" $light.blue | lower }}
+search-box-no-match={{ trimPrefix "#" $light.base | lower }} {{ trimPrefix "#" $light.red | lower }}
+search-box-match={{ trimPrefix "#" $light.base | lower }} {{ trimPrefix "#" $light.yellow | lower }}
+flash={{ trimPrefix "#" $light.yellow | lower }}

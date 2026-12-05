@@ -1,0 +1,13 @@
+[Unit]
+Description=Sync foot color theme with XDG desktop portal
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart=%h/.local/bin/foot-theme-sync
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

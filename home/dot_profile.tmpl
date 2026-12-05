@@ -19,7 +19,7 @@ for tool_bin in "$HOME/.tfenv/bin" "$HOME/.rbenv/bin" "$VOLTA_HOME/bin" /usr/loc
     if [ -d "$tool_bin" ]; then export PATH="$PATH:$tool_bin"; fi
 done
 export EDITOR=nvim VISUAL=nvim PAGER=less
-export TERMINAL=kitty
+export TERMINAL=footclient
 {{ if eq .chezmoi.osRelease.id "arch" -}}
 export BROWSER=firefox READER=zathura
 {{ end -}}

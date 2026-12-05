@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Canopa launcher extension: find project folders and open them in kitty + nvim.
+"""Canopa launcher extension: find project folders and open them in foot + nvim.
 
 Configured in ~/.config/canopa/config.kdl under the Applications `source "launcher"`
 with keyword "p". Reads one protocol v1 request on stdin, writes one response line.
@@ -45,7 +45,7 @@ def result(label, path):
         "icon": "folder-development",
         "actions": [
             {"label": "Open in editor",
-             "action": {"type": "launch", "argv": ["kitty", "--directory", path, "nvim"]}},
+             "action": {"type": "launch", "argv": ["footclient", "--working-directory", path, "--", "nvim"]}},
             {"label": "Open folder", "action": {"type": "open", "path": path}},
             {"label": "Copy path", "action": {"type": "copy", "text": path}},
         ],

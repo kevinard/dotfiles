@@ -106,7 +106,7 @@ class ProjectLauncher(unittest.TestCase):
             project.mkdir(parents=True)
             [result] = self.search(root, "with spaces")
             self.assertEqual(result["actions"][0]["action"],
-                             {"type": "launch", "argv": ["kitty", "--directory", str(project), "nvim"]})
+                             {"type": "launch", "argv": ["footclient", "--working-directory", str(project), "--", "nvim"]})
 
     def test_prefix_matches_rank_first(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -115,6 +115,102 @@ class ProjectLauncher(unittest.TestCase):
                 (root / "projects" / name).mkdir(parents=True)
             self.assertEqual([result["label"] for result in self.search(root, "Canopa")],
                              ["canopa", "my-canopa-fork"])
+
+
+class FootUrlOpener(unittest.TestCase):
+    def setUp(self):
+        self.opener = load("foot-open-url")
+
+    def test_file_line_and_column_fragments_open_in_nvim(self):
+        self.assertEqual(
+            self.opener.command_for("file://myhost/tmp/hello%20world.rs#42:7",
+                                    use_client=True, hostname="myhost"),
+            ["footclient", "--no-wait", "--", "nvim", "+call cursor(split('42:7',':'))", "--", "/tmp/hello world.rs"],
+        )
+        self.assertEqual(
+            self.opener.command_for("file:///tmp/main.rs#19", use_client=False),
+            ["foot", "--", "nvim", "+19", "--", "/tmp/main.rs"],
+        )
+
+    def test_plain_path_line_matches_from_regex_mode(self):
+        self.assertEqual(
+            self.opener.command_for("src/main.rs:42:7", use_client=True, cwd="/repo"),
+            ["footclient", "--no-wait", "--", "nvim", "+call cursor(split('42:7',':'))", "--", "/repo/src/main.rs"],
+        )
+        self.assertEqual(
+            self.opener.command_for("/etc/hosts:3", use_client=False),
+            ["foot", "--", "nvim", "+3", "--", "/etc/hosts"],
+        )
+
+    def test_plain_text_and_non_file_fallbacks(self):
+        self.assertEqual(
+            self.opener.command_for("file:///tmp/Makefile", use_client=True, text_check=lambda _: True),
+            ["footclient", "--no-wait", "--", "nvim", "--", "/tmp/Makefile"],
+        )
+        self.assertEqual(
+            self.opener.command_for("file:///tmp/image.png", use_client=True, text_check=lambda _: False),
+            ["xdg-open", "file:///tmp/image.png"],
+        )
+        self.assertEqual(
+            self.opener.command_for("file://other-host/tmp/main.rs#5", use_client=True, hostname="myhost"),
+            ["xdg-open", "file://other-host/tmp/main.rs#5"],
+        )
+        self.assertEqual(
+            self.opener.command_for("https://example.com/docs", use_client=True),
+            ["xdg-open", "https://example.com/docs"],
+        )
+
+
+class FootThemeSync(unittest.TestCase):
+    def setUp(self):
+        self.sync = load("foot-theme-sync")
+
+    def test_parses_read_one_and_setting_changed_payloads(self):
+        self.assertEqual(self.sync.parse_read_one('{"type":"v","data":[{"type":"u","data":1}]}'), 1)
+        self.assertEqual(self.sync.parse_read_one('{"type":"v","data":[{"type":"v","data":{"type":"u","data":2}}]}'), 2)
+        self.assertIsNone(self.sync.parse_read_one("not json"))
+
+        changed = json.dumps({
+            "type": "signal",
+            "interface": "org.freedesktop.portal.Settings",
+            "member": "SettingChanged",
+            "payload": {"type": "ssv", "data": ["org.freedesktop.appearance", "color-scheme", {"type": "u", "data": 2}]},
+        })
+        self.assertEqual(self.sync.parse_setting_changed(changed), 2)
+
+        unrelated = json.dumps({
+            "type": "signal",
+            "interface": "org.freedesktop.portal.Settings",
+            "member": "SettingChanged",
+            "payload": {"type": "ssv", "data": ["org.freedesktop.appearance", "accent-color", {"type": "u", "data": 1}]},
+        })
+        self.assertIsNone(self.sync.parse_setting_changed(unrelated))
+
+    def test_maps_schemes_and_signals_only_matching_foot_processes(self):
+        import signal as sig
+
+        self.assertEqual(self.sync.signal_for_scheme(1, initial=True), sig.SIGUSR1)
+        self.assertEqual(self.sync.signal_for_scheme(2, initial=True), sig.SIGUSR2)
+        self.assertIsNone(self.sync.signal_for_scheme(0, initial=True))
+        self.assertEqual(self.sync.signal_for_scheme(0, initial=False), sig.SIGUSR2)
+
+        with tempfile.TemporaryDirectory() as temp:
+            proc = Path(temp)
+            (proc / "101").mkdir()
+            (proc / "101/comm").write_text("foot\n")
+            (proc / "102").mkdir()
+            (proc / "102/comm").write_text("footclient\n")
+            (proc / "103").mkdir()
+            (proc / "103/comm").write_text("kitty\n")
+            (proc / "self").mkdir()
+
+            sent = []
+            self.assertTrue(self.sync.apply_scheme(
+                2,
+                killer=lambda pid, signum: sent.append((pid, signum)),
+                pid_finder=lambda: self.sync.foot_pids(proc_root=proc),
+            ))
+            self.assertEqual(sent, [(101, sig.SIGUSR2)])
 
 
 if __name__ == "__main__":

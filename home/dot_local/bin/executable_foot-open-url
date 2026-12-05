@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Open URLs from foot, routing local text and file#line[:col] links to nvim."""
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import sys
+from urllib.parse import unquote, urlsplit
+
+
+def server_socket_exists(env=None):
+    """Return True when a foot --server socket is available for footclient."""
+    env = os.environ if env is None else env
+    runtime_dir = env.get("XDG_RUNTIME_DIR")
+    wayland = env.get("WAYLAND_DISPLAY")
+    candidates = []
+    if runtime_dir:
+        if wayland:
+            candidates.append(Path(runtime_dir) / f"foot-{wayland}.sock")
+        candidates.append(Path(runtime_dir) / "foot.sock")
+    candidates.append(Path("/tmp/foot.sock"))
+    return any(path.is_socket() for path in candidates)
+
+
+def is_text_file(path):
+    """Identify plain-text files using libmagic so extensionless files match too."""
+    target = Path(path)
+    if not target.is_file():
+        return False
+    result = subprocess.run(
+        ["file", "--brief", "--mime-type", "--", str(target)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return result.returncode == 0 and result.stdout.strip().startswith("text/")
+
+
+def terminal_prefix(use_client):
+    """Build the foot invocation prefix, preferring footclient when the server is up."""
+    return ["footclient", "--no-wait", "--"] if use_client else ["foot", "--"]
+
+
+def editor_argv(path, location):
+    """Build the nvim argv for a file path with an optional line or line:col."""
+    if location and re.fullmatch(r"[0-9]+:[0-9]+", location):
+        return ["nvim", f"+call cursor(split('{location}',':'))", "--", path]
+    if location and re.fullmatch(r"[0-9]+", location):
+        return ["nvim", f"+{location}", "--", path]
+    return ["nvim", "--", path]
+
+
+def command_for(url, *, use_client=None, text_check=is_text_file, hostname=None, cwd=None):
+    """Map a URL or path:line[:col] match to the argv that should open it."""
+    parsed = urlsplit(url)
+    host = socket.gethostname() if hostname is None else hostname
+    editor = None
+    if parsed.scheme == "file" and parsed.netloc in ("", "localhost", host):
+        path = unquote(parsed.path)
+        fragment = parsed.fragment
+        if re.fullmatch(r"[0-9]+(:[0-9]+)?", fragment):
+            editor = editor_argv(path, fragment)
+        elif text_check(path):
+            editor = editor_argv(path, None)
+    elif "://" not in url:
+        match = re.fullmatch(r"(.+?):([0-9]+(?::[0-9]+)?)", url)
+        if match:
+            raw_path, location = match.groups()
+            expanded = Path(os.path.expanduser(raw_path))
+            if not expanded.is_absolute():
+                base = Path.cwd() if cwd is None else Path(cwd)
+                expanded = base / expanded
+            editor = editor_argv(str(expanded), location)
+    if editor is not None:
+        client = server_socket_exists() if use_client is None else use_client
+        return terminal_prefix(client) + editor
+    return ["xdg-open", url]
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1:
+        raise SystemExit("usage: foot-open-url <url>")
+    cmd = command_for(args[0])
+    os.execvp(cmd[0], cmd)
+
+
+if __name__ == "__main__":
+    main()
