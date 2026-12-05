@@ -63,6 +63,8 @@ def detect_machine_profile(sys_root=Path("/sys")):
     product = read(sys_root / "class/dmi/id/product_name")
     if vendor.startswith("Dell") and product == "XPS 9315":
         return "xps9315"
+    if vendor.startswith("Gigabyte") and product == "Z170-HD3P":
+        return "z170hd3p"
     return "none"
 
 

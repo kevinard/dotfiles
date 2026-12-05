@@ -18,6 +18,6 @@
 {{- if not (has $cpu (list "intel" "amd" "none")) }}{{ fail "cpuVendor must be intel, amd or none" }}{{ end -}}
 {{- if not (has $gpu (list "intel" "amd" "nvidia" "none")) }}{{ fail "gpuVendor must be intel, amd, nvidia or none" }}{{ end -}}
 {{- if not (has $power (list "native" "tlp" "none")) }}{{ fail "powerManager must be native, tlp or none" }}{{ end -}}
-{{- if not (has $profile (list "none" "xps9315")) }}{{ fail "machineProfile must be none or xps9315" }}{{ end -}}
+{{- if not (has $profile (list "none" "xps9315" "z170hd3p")) }}{{ fail "machineProfile must be none, xps9315 or z170hd3p" }}{{ end -}}
 {{- end -}}
 {{- dict "battery" $battery "cpu" $cpu "gpu" $gpu "power" $power "profile" $profile "scheduler" $scheduler | toJson -}}

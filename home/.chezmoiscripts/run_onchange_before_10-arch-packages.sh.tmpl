@@ -1,4 +1,5 @@
 {{- if eq .chezmoi.osRelease.id "arch" -}}
+{{- $m := includeTemplate "machine" . | fromJson -}}
 #!/bin/bash
 set -euo pipefail
 # Keep Arch upgrades coherent; avoid installing against an old synchronized database.
@@ -11,5 +12,24 @@ if ! pacman -Q stasis >/dev/null 2>&1; then
     git clone --depth 1 https://aur.archlinux.org/stasis.git "$build"
     # rustup (scheduler machines) may have no default toolchain; plain rust ignores this.
     (cd "$build" && RUSTUP_TOOLCHAIN=stable makepkg --syncdeps --rmdeps --install --needed --noconfirm)
+    rm -rf -- "$build"
+    trap - EXIT
 fi
+{{ if eq $m.profile "z170hd3p" -}}
+# Maxwell (GTX 960 / GM206) dropped out of mainline nvidia-open; build the
+# legacy 580xx proprietary driver and userspace stack from the AUR once.
+if ! pacman -Q nvidia-580xx-dkms nvidia-580xx-utils >/dev/null 2>&1; then
+    build=$(mktemp -d)
+    trap 'rm -rf -- "$build"' EXIT
+    git clone --depth 1 https://aur.archlinux.org/nvidia-580xx-utils.git "$build"
+    (cd "$build" && makepkg --syncdeps --rmdeps --noconfirm)
+    pkgs=()
+    while IFS= read -r -d '' pkg; do
+        pkgs+=("$pkg")
+    done < <(find "$build" -maxdepth 1 -type f \( -name 'nvidia-580xx-utils-*.pkg.tar*' -o -name 'nvidia-580xx-dkms-*.pkg.tar*' \) ! -name '*-debug-*' ! -name '*.sig' -print0)
+    sudo pacman -U --needed --noconfirm "${pkgs[@]}"
+    rm -rf -- "$build"
+    trap - EXIT
+fi
+{{ end -}}
 {{ end -}}

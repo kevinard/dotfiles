@@ -35,12 +35,15 @@ if command -v loginctl >/dev/null && [ "$(loginctl show-user "$(id -un)" --prope
     loginctl enable-linger "$(id -un)"
 fi
 # Ask for sudo only when a system unit is not enabled yet.
-system_units=(docker.socket cups.socket bluetooth.service)
+system_units=(docker.socket cups.socket bluetooth.service fstrim.timer smartd.service)
 {{ if eq $m.power "tlp" -}}
 system_units+=(tlp.service tlp-pd.service)
 {{ end -}}
-{{ if eq $m.cpu "intel" -}}
+{{ if and (eq $m.cpu "intel") $m.battery -}}
 system_units+=(thermald.service)
+{{ end -}}
+{{ if eq $m.profile "z170hd3p" -}}
+system_units+=(nvidia-suspend.service nvidia-hibernate.service nvidia-resume.service)
 {{ end -}}
 pending=()
 for unit in "${system_units[@]}"; do

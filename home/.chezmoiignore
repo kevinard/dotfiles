@@ -11,3 +11,6 @@
 {{ if not $m.battery }}
 .config/systemd/user/battery-alert.*
 {{ end }}
+{{ if ne $m.profile "z170hd3p" }}
+.config/environment.d/50-z170hd3p-nvidia.conf
+{{ end }}

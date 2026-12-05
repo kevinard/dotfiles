@@ -33,6 +33,32 @@ PROFILE_FILES = {
             "etc/systemd/system/thermald.service.d/90-no-adaptive.conf",
         ),
     ],
+    "z170hd3p": [
+        (
+            "hardware/z170hd3p/etc/modules-load.d/90-z170hd3p-sensors.conf",
+            "etc/modules-load.d/90-z170hd3p-sensors.conf",
+        ),
+        (
+            "hardware/z170hd3p/etc/modprobe.d/90-z170hd3p-it87.conf",
+            "etc/modprobe.d/90-z170hd3p-it87.conf",
+        ),
+        (
+            "hardware/z170hd3p/etc/NetworkManager/conf.d/95-z170hd3p-wifi.conf",
+            "etc/NetworkManager/conf.d/95-z170hd3p-wifi.conf",
+        ),
+        (
+            "hardware/z170hd3p/etc/udev/rules.d/60-keychron.rules",
+            "etc/udev/rules.d/60-keychron.rules",
+        ),
+        (
+            "hardware/z170hd3p/etc/mkinitcpio.conf.d/90-z170hd3p-nvidia.conf",
+            "etc/mkinitcpio.conf.d/90-z170hd3p-nvidia.conf",
+        ),
+        (
+            "hardware/z170hd3p/etc/pacman.d/hooks/90-z170hd3p-nvidia.hook",
+            "etc/pacman.d/hooks/90-z170hd3p-nvidia.hook",
+        ),
+    ],
 }
 SCHEDULER_FILES = [
     "etc/system76-scheduler/config.kdl",

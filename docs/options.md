@@ -34,10 +34,10 @@
 | `themeFlavour` | `mocha` `macchiato` `frappe` `latte` | `mocha` | Catppuccin flavour everywhere; `latte` switches GTK to light |
 | `themeColor` | `rosewater` `flamingo` `pink` `mauve` `red` `maroon` `peach` `yellow` `green` `teal` `sky` `sapphire` `blue` `lavender` | `lavender` | Accent color |
 | `hasBattery` | `true` `false` | detected | Battery alert timer |
-| `cpuVendor` | `intel` `amd` `none` | detected | Microcode; `intel` adds and enables `thermald` |
+| `cpuVendor` | `intel` `amd` `none` | detected | Microcode; `intel` adds and enables `thermald` on battery machines |
 | `gpuVendor` | `intel` `amd` `nvidia` `none` | detected, asked if hybrid | Driver packages; `nvidia` is `nvidia-open` (Turing+), older cards use `none` |
 | `powerManager` | `tlp` `native` `none` | `tlp` with battery, else `none` | `tlp` installs and enables TLP and its power-profiles API (`tlp-pd`); `native` installs power-profiles-daemon |
-| `machineProfile` | `none` `xps9315` | detected | Hardware-specific packages and system config (`xps9315`: SOF audio, IPU6 libcamera, fingerprint, Thunderbolt, thermald tuning) |
+| `machineProfile` | `none` `xps9315` `z170hd3p` | detected | Hardware-specific packages and system config (`xps9315`: SOF audio, IPU6 libcamera, fingerprint, Thunderbolt, thermald tuning; `z170hd3p`: `nvidia-580xx-dkms` + NVDEC VA-API, `it87` Super I/O sensors, Wi-Fi powersave off, Keychron `hidraw` access) |
 | `processScheduler` | `true` `false` | `false` | System76 Scheduler + niri focus helper; also run `./setup scheduler --apply` |
 | `projectPaths` | list of paths | `["~/projects"]` | Roots for the `p` launcher keyword |
 

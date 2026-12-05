@@ -16,6 +16,7 @@ packages:
     - vulkan-radeon
     intel_cpu:
     - intel-ucode
+    intel_mobile:
     - thermald
     amd_cpu:
     - amd-ucode
@@ -178,3 +179,10 @@ packages:
       - gst-plugin-libcamera
       - fprintd
       - bolt
+      # Gigabyte Z170-HD3P tower: GTX 960 (GM206, nvidia-580xx-dkms from AUR),
+      # NVDEC VA-API and ITE IT8628E sensors.
+      z170hd3p:
+      - linux-headers
+      - dkms
+      - libva-nvidia-driver
+      - lm_sensors

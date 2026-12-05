@@ -119,7 +119,7 @@ class MachineSetup(unittest.TestCase):
         self.assertEqual(self.setup.hardware_defaults(root, root / "missing"), (False, "none", "none"))
         self.assertEqual(self.setup.detect_machine_profile(root), "none")
 
-    def test_machine_profile_detects_xps9315_and_ignores_other_models(self):
+    def test_machine_profile_detects_known_models_and_ignores_others(self):
         root = Path(self.temporary.name)
         dmi = root / "class/dmi/id"
         dmi.mkdir(parents=True)
@@ -127,6 +127,11 @@ class MachineSetup(unittest.TestCase):
         (dmi / "product_name").write_text("XPS 9315\n")
         self.assertEqual(self.setup.detect_machine_profile(root), "xps9315")
         (dmi / "product_name").write_text("XPS 9320\n")
+        self.assertEqual(self.setup.detect_machine_profile(root), "none")
+        (dmi / "sys_vendor").write_text("Gigabyte Technology Co., Ltd.\n")
+        (dmi / "product_name").write_text("Z170-HD3P\n")
+        self.assertEqual(self.setup.detect_machine_profile(root), "z170hd3p")
+        (dmi / "product_name").write_text("Z170X-Gaming 7\n")
         self.assertEqual(self.setup.detect_machine_profile(root), "none")
 
     def test_failed_apply_stops_before_desktop_build(self):
@@ -331,7 +336,7 @@ class MachineSetup(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), expected)
 
     def test_system_stage_preview_and_apply_have_distinct_privilege_boundaries(self):
-        for profile in ("none", "xps9315"):
+        for profile in ("none", "xps9315", "z170hd3p"):
             self.config.write_text(f'[data]\nmachineProfile = "{profile}"\n')
             for apply in (False, True):
                 with self.subTest(profile=profile, apply=apply), \
@@ -376,14 +381,24 @@ class MachineSetup(unittest.TestCase):
         loader.exec_module(provision)
         generic = io.StringIO()
         xps = io.StringIO()
+        z170 = io.StringIO()
         with redirect_stdout(generic):
             provision.main([])
         with redirect_stdout(xps):
             provision.main(["--profile", "xps9315"])
+        with redirect_stdout(z170):
+            provision.main(["--profile", "z170hd3p"])
         self.assertNotIn("90-xps9315-thermal.conf", generic.getvalue())
         self.assertNotIn("90-no-adaptive.conf", generic.getvalue())
+        self.assertNotIn("90-z170hd3p-it87.conf", generic.getvalue())
         self.assertIn("90-xps9315-thermal.conf", xps.getvalue())
         self.assertIn("90-no-adaptive.conf", xps.getvalue())
+        self.assertNotIn("90-z170hd3p-it87.conf", xps.getvalue())
+        for filename in ("90-z170hd3p-sensors.conf", "90-z170hd3p-it87.conf",
+                         "95-z170hd3p-wifi.conf", "60-keychron.rules",
+                         "90-z170hd3p-nvidia.conf", "90-z170hd3p-nvidia.hook"):
+            self.assertIn(filename, z170.getvalue())
+        self.assertNotIn("90-xps9315-thermal.conf", z170.getvalue())
 
 
 if __name__ == "__main__":

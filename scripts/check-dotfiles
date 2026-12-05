@@ -131,10 +131,26 @@ def check_profile(fixture, source, work):
         assert installed.isdisjoint({"waybar", "rofi", "thunar", "sddm", "clang", "cmake", "greetd", "cage", "meson", "libva-intel-driver"})
         assert ("rustup" in installed) == scheduler
         xps9315_packages = {"sof-firmware", "libcamera", "pipewire-libcamera", "pipewire-v4l2", "gst-plugin-libcamera", "fprintd", "bolt"}
+        z170hd3p_packages = {"linux-headers", "dkms", "libva-nvidia-driver", "lm_sensors"}
         if data.get("machineProfile", "none") == "xps9315":
             assert xps9315_packages <= installed
         else:
             assert installed.isdisjoint(xps9315_packages)
+        if data.get("machineProfile", "none") == "z170hd3p":
+            assert z170hd3p_packages <= installed
+            assert "nvidia-580xx-utils.git" in package_script
+            assert "nvidia-suspend.service" in script
+            assert ".config/environment.d/50-z170hd3p-nvidia.conf" in rendered
+        else:
+            assert installed.isdisjoint(z170hd3p_packages)
+            assert "nvidia-580xx-utils.git" not in package_script
+            assert "nvidia-suspend.service" not in script
+            assert ".config/environment.d/50-z170hd3p-nvidia.conf" not in rendered
+        has_battery = data.get("hasBattery", data.get("onBattery") == "yes")
+        intel_mobile = data.get("cpuVendor", "none") == "intel" and has_battery
+        assert ("thermald" in installed) == intel_mobile
+        assert ("thermald.service" in script) == intel_mobile
+        assert "fstrim.timer" in script and "smartd.service" in script
         assert 'user_pref("media.webrtc.camera.allow-pipewire", true);' in rendered[".config/mozilla/firefox/personal.profile/user.js"]["contents"]
         assert "WebRtcPipeWireCamera" in rendered[".config/chromium-flags.conf"]["contents"]
         assert "WebRtcPipeWireCamera" in rendered[".config/electron-flags.conf"]["contents"]
