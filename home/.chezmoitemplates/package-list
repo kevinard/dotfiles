@@ -1,13 +1,12 @@
 {{- $m := includeTemplate "machine" . | fromJson -}}
 {{- $p := index .packages .chezmoi.osRelease.id -}}
 {{- $items := $p.common -}}
-{{- if eq .chezmoi.osRelease.id "arch" -}}
 {{- if eq $m.power "tlp" }}{{ $items = concat $items $p.tlp }}{{ end -}}
 {{- if eq $m.power "native" }}{{ $items = concat $items $p.native }}{{ end -}}
 {{- if $m.scheduler }}{{ $items = concat $items $p.scheduler }}{{ end -}}
+{{- if $m.snapshots }}{{ $items = concat $items $p.snapshots }}{{ end -}}
 {{- if ne $m.cpu "none" }}{{ $items = concat $items (index $p (printf "%s_cpu" $m.cpu)) }}{{ end -}}
 {{- if and (eq $m.cpu "intel") $m.battery }}{{ $items = concat $items $p.intel_mobile }}{{ end -}}
 {{- if ne $m.gpu "none" }}{{ $items = concat $items (index $p (printf "%s_graphics" $m.gpu)) }}{{ end -}}
 {{- if ne $m.profile "none" }}{{ $items = concat $items (index $p.profiles $m.profile) }}{{ end -}}
-{{- end -}}
 {{- $items | uniq | shellQuoteList | join " " -}}

@@ -1,0 +1,69 @@
+{{- $m := includeTemplate "machine" . | fromJson -}}
+#!/bin/bash
+# Apply system unit enablement and post-config activations after system/ files are written.
+set -euo pipefail
+
+systemctl daemon-reload
+
+units=(
+    docker.socket
+    cups.socket
+    bluetooth.service
+    fstrim.timer
+    smartd.service
+    systemd-oomd.service
+)
+{{ if eq $m.power "tlp" -}}
+units+=(tlp.service tlp-pd.service)
+{{ else if eq $m.power "native" -}}
+units+=(power-profiles-daemon.service)
+{{ end -}}
+{{ if and (eq $m.cpu "intel") $m.battery -}}
+units+=(thermald.service)
+{{ end -}}
+{{ if eq $m.profile "z170hd3p" -}}
+units+=(nvidia-suspend.service nvidia-hibernate.service nvidia-resume.service)
+{{ end -}}
+
+for unit in "${units[@]}"; do
+    if systemctl list-unit-files "$unit" >/dev/null 2>&1; then
+        systemctl enable "$unit"
+    fi
+done
+
+{{ if $m.scheduler -}}
+if [[ -f /usr/lib/systemd/system/com.system76.Scheduler.service ]]; then
+    systemctl enable com.system76.Scheduler.service
+else
+    echo "NOTE: system76-scheduler is not installed yet; run 'chezmoi apply' first." >&2
+fi
+{{ else -}}
+if [[ -f /usr/lib/systemd/system/com.system76.Scheduler.service ]]; then
+    systemctl disable --now com.system76.Scheduler.service
+fi
+{{ end -}}
+
+{{ if $m.snapshots -}}
+systemctl try-restart snapperd.service
+# If the initial checkpoint fails, remove the AbortOnFail hook so pacman stays usable.
+if ! /usr/local/libexec/dotfiles-snapshot create; then
+    rm -f /etc/pacman.d/hooks/00-desktop-snapshot.hook
+    exit 1
+fi
+systemctl enable snapper-cleanup.timer
+{{ end -}}
+
+{{ if $m.greeter -}}
+if [[ -x /usr/bin/canopa-greeter ]]; then
+    /usr/bin/canopa-greeter --canopa-config /etc/canopa/greeter.kdl check-config
+    if [[ "$(systemctl get-default)" != "graphical.target" ]]; then
+        systemctl set-default graphical.target
+    fi
+    if [[ "$(systemctl is-enabled getty@tty1.service 2>/dev/null || true)" == "enabled" ]]; then
+        systemctl disable getty@tty1.service
+    fi
+    systemctl enable --force greetd.service
+else
+    echo "NOTE: canopa-greeter is not installed yet; skipping greetd enablement." >&2
+fi
+{{ end -}}

@@ -1,0 +1,248 @@
+#!/usr/bin/env bash
+# Interactive Arch Linux installer (UEFI + LUKS2 + Btrfs + dual UKIs + NetworkManager).
+# Run from the Arch live ISO:
+#   curl -fsSL https://raw.githubusercontent.com/kevinard/dotfiles/master/install-arch -o install-arch
+#   bash install-arch
+set -euo pipefail
+
+DOTFILES_REPO="${DOTFILES_REPO:-https://github.com/kevinard/dotfiles.git}"
+DOTFILES_BRANCH="${DOTFILES_BRANCH:-}"
+
+prompt_default() {
+    local prompt=$1 default=$2 reply
+    read -rp "$prompt [$default]: " reply
+    printf '%s\n' "${reply:-$default}"
+}
+
+phase_chroot() {
+    local disk=$INSTALL_DISK esp=$INSTALL_ESP luks=$INSTALL_LUKS
+    local keymap=$INSTALL_KEYMAP hostname=$INSTALL_HOSTNAME
+    local username=$INSTALL_USERNAME timezone=$INSTALL_TIMEZONE
+
+    ln -sf "/usr/share/zoneinfo/$timezone" /etc/localtime
+    hwclock --systohc
+
+    cat > /etc/locale.gen <<'EOF'
+en_US.UTF-8 UTF-8
+fr_FR.UTF-8 UTF-8
+EOF
+    cat > /etc/locale.conf <<'EOF'
+LANG="en_US.UTF-8"
+LC_NUMERIC="fr_FR.UTF-8"
+LC_TIME="fr_FR.UTF-8"
+LC_MONETARY="fr_FR.UTF-8"
+LC_PAPER="fr_FR.UTF-8"
+LC_NAME="fr_FR.UTF-8"
+LC_ADDRESS="fr_FR.UTF-8"
+LC_TELEPHONE="fr_FR.UTF-8"
+LC_MEASUREMENT="fr_FR.UTF-8"
+LC_IDENTIFICATION="fr_FR.UTF-8"
+EOF
+    locale-gen
+
+    echo "$hostname" > /etc/hostname
+    printf '127.0.0.1\tlocalhost\n::1\t\tlocalhost\n127.0.1.1\t%s\n' "$hostname" > /etc/hosts
+    echo "KEYMAP=$keymap" > /etc/vconsole.conf
+
+    echo "Set root recovery password:"
+    passwd
+    useradd -m -U -G wheel "$username"
+    echo "Set password for $username:"
+    passwd "$username"
+
+    local sudoers_tmp
+    sudoers_tmp=$(mktemp)
+    printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$sudoers_tmp"
+    visudo -cf "$sudoers_tmp"
+    install -Dm0440 "$sudoers_tmp" /etc/sudoers.d/local
+    rm -f "$sudoers_tmp"
+
+    local repo="/home/$username/.local/share/chezmoi"
+    local clone_args=()
+    if [[ -n $DOTFILES_BRANCH ]]; then
+        clone_args+=(--branch "$DOTFILES_BRANCH")
+    fi
+    runuser -u "$username" -- git clone "${clone_args[@]}" "$DOTFILES_REPO" "$repo"
+
+    local s="$repo/system/etc"
+    install -Dm0644 "$s/NetworkManager/conf.d/90-desktop.conf" /etc/NetworkManager/conf.d/90-desktop.conf
+    install -Dm0644 "$s/systemd/resolved.conf.d/90-desktop.conf" /etc/systemd/resolved.conf.d/90-desktop.conf
+    install -Dm0755 "$s/NetworkManager/dispatcher.d/executable_90-dns-fallback" /etc/NetworkManager/dispatcher.d/90-dns-fallback
+    install -Dm0644 "$s/xdg/reflector/reflector.conf" /etc/xdg/reflector/reflector.conf
+    sed -i '/^hosts:/{/mdns_minimal/!s/ resolve / mdns_minimal [NOTFOUND=return] resolve /}' /etc/nsswitch.conf
+
+    systemctl enable \
+        NetworkManager \
+        NetworkManager-dispatcher \
+        systemd-resolved \
+        systemd-timesyncd \
+        avahi-daemon \
+        paccache.timer \
+        reflector.timer
+
+    local ucode kms_module
+    ucode=$("$repo/scripts/detect-hardware" --field ucode)
+    kms_module=$("$repo/scripts/detect-hardware" --field kmsModule)
+    if [[ -n $ucode ]]; then
+        pacman -S --needed --noconfirm "$ucode"
+    fi
+
+    local init_modules="vfat"
+    if [[ -n $kms_module ]]; then
+        init_modules="$kms_module vfat"
+    fi
+    cat > /etc/mkinitcpio.conf <<EOF
+# Early KMS avoids a simpledrm -> GPU blink; vfat avoids an /efi mount stall.
+MODULES=($init_modules)
+BINARIES=()
+FILES=()
+HOOKS=(systemd keyboard autodetect microcode modconf kms plymouth sd-vconsole block sd-encrypt filesystems)
+EOF
+    cat > /etc/mkinitcpio-fallback.conf <<'EOF'
+MODULES=(vfat)
+BINARIES=()
+FILES=()
+HOOKS=(systemd keyboard microcode modconf kms sd-vconsole block sd-encrypt filesystems)
+EOF
+    cat > /etc/mkinitcpio.d/linux.preset <<'EOF'
+ALL_config="/etc/mkinitcpio.conf"
+ALL_kver="/boot/vmlinuz-linux"
+PRESETS=('default')
+default_uki="/efi/EFI/Linux/arch-linux.efi"
+default_cmdline="/etc/kernel/cmdline-linux"
+EOF
+    cat > /etc/mkinitcpio.d/linux-lts.preset <<'EOF'
+ALL_config="/etc/mkinitcpio-fallback.conf"
+ALL_kver="/boot/vmlinuz-linux-lts"
+PRESETS=('fallback')
+fallback_uki="/efi/EFI/Linux/arch-linux-lts-fallback.efi"
+fallback_cmdline="/etc/kernel/cmdline"
+EOF
+
+    local luks_uuid args
+    luks_uuid=$(cryptsetup luksUUID "$luks")
+    args="rd.luks.name=${luks_uuid}=root root=/dev/mapper/root rootfstype=btrfs rootflags=subvol=@ rw"
+    mkdir -p /etc/kernel /efi/EFI/Linux
+    echo "$args plymouth.enable=0" > /etc/kernel/cmdline
+    echo "$args quiet splash vt.global_cursor_default=0 fbcon=vc:2-6" > /etc/kernel/cmdline-linux
+    mkinitcpio -P
+
+    local esp_part
+    esp_part=$(lsblk -dno PARTN "$esp")
+    efibootmgr -c -d "$disk" -p "$esp_part" -L 'Arch Linux LTS Fallback' -l '\EFI\Linux\arch-linux-lts-fallback.efi'
+    efibootmgr -c -d "$disk" -p "$esp_part" -L 'Arch Linux' -l '\EFI\Linux\arch-linux.efi'
+}
+
+phase_live() {
+    if (( EUID != 0 )); then
+        echo "Run as root on the Arch live ISO." >&2
+        exit 1
+    fi
+    if [[ "$(cat /sys/firmware/efi/fw_platform_size 2>/dev/null || true)" != "64" ]]; then
+        echo "64-bit UEFI firmware is required." >&2
+        exit 1
+    fi
+
+    local keymap hostname username timezone swap_choice disk confirm
+    keymap=$(prompt_default "Keyboard layout (us, fr, ...)" "us")
+    loadkeys "$keymap"
+    timedatectl set-ntp true
+
+    echo
+    lsblk -d -o PATH,SIZE,MODEL,SERIAL
+    echo
+    read -rp "Target disk to WIPE (e.g. /dev/nvme0n1): " disk
+    if [[ ! -b $disk ]]; then
+        echo "Not a block device: $disk" >&2
+        exit 1
+    fi
+
+    hostname=$(prompt_default "Hostname" "arch")
+    username=$(prompt_default "Username" "kevinard")
+    timezone=$(prompt_default "Timezone" "Europe/Paris")
+    swap_choice=$(prompt_default "Create 4 GiB Btrfs swapfile? (y/n)" "n")
+
+    echo
+    echo "Summary:"
+    echo "  Disk (WILL BE WIPED): $disk ($(lsblk -dno SIZE,MODEL "$disk"))"
+    echo "  Host / User:          $hostname / $username ($timezone, keymap=$keymap)"
+    echo "  Disk swapfile:        $swap_choice"
+    echo
+    read -rp "Type WIPE to erase $disk and begin installation: " confirm
+    if [[ $confirm != WIPE ]]; then
+        echo "Aborted; no disk changes were made."
+        exit 1
+    fi
+
+    sfdisk --wipe always --wipe-partitions always "$disk" <<'EOF'
+label: gpt
+size=4GiB, type=uefi, name=ARCH-EFI
+type=linux, name=ARCH-LUKS
+EOF
+    udevadm settle
+
+    local esp=/dev/disk/by-partlabel/ARCH-EFI
+    local luks=/dev/disk/by-partlabel/ARCH-LUKS
+
+    mkfs.fat -F 32 -n ARCH_EFI "$esp"
+    cryptsetup luksFormat --type luks2 "$luks"
+    cryptsetup open "$luks" root
+    mkfs.btrfs -L arch-root /dev/mapper/root
+
+    mount -o subvolid=5 /dev/mapper/root /mnt
+    local sv
+    for sv in @ @home @snapshots @var_log @swap; do
+        btrfs subvolume create "/mnt/$sv"
+    done
+    umount /mnt
+
+    mount -o noatime,compress=zstd,subvol=@ /dev/mapper/root /mnt
+    mount --mkdir -o noatime,subvol=@home /dev/mapper/root /mnt/home
+    mount --mkdir -o noatime,subvol=@snapshots /dev/mapper/root /mnt/.snapshots
+    mount --mkdir -o noatime,subvol=@var_log /dev/mapper/root /mnt/var/log
+    mount --mkdir -o noatime,subvol=@swap /dev/mapper/root /mnt/swap
+    mount --mkdir -o umask=0077 "$esp" /mnt/efi
+
+    local packages=(
+        base linux linux-lts linux-firmware sof-firmware wireless-regdb
+        btrfs-progs cryptsetup dosfstools mkinitcpio systemd-ukify efibootmgr
+        networkmanager plymouth git chezmoi curl sudo python openssh base-devel
+        reflector pacman-contrib fwupd sbctl sbsigntools avahi nss-mdns
+    )
+
+    pacstrap -K /mnt "${packages[@]}"
+    genfstab -U /mnt > /mnt/etc/fstab
+
+    if [[ $swap_choice == [yY] ]]; then
+        btrfs filesystem mkswapfile --size 4G /mnt/swap/swapfile
+        echo '/swap/swapfile none swap defaults 0 0' >> /mnt/etc/fstab
+    fi
+
+    install -Dm0700 "$0" /mnt/root/install-arch
+    env \
+        INSTALL_DISK="$disk" \
+        INSTALL_ESP="$esp" \
+        INSTALL_LUKS="$luks" \
+        INSTALL_KEYMAP="$keymap" \
+        INSTALL_HOSTNAME="$hostname" \
+        INSTALL_USERNAME="$username" \
+        INSTALL_TIMEZONE="$timezone" \
+        DOTFILES_REPO="$DOTFILES_REPO" \
+        DOTFILES_BRANCH="$DOTFILES_BRANCH" \
+        arch-chroot /mnt /root/install-arch --chroot
+    rm -f /mnt/root/install-arch
+
+    ln -sfn /run/systemd/resolve/stub-resolv.conf /mnt/etc/resolv.conf
+    umount -R /mnt
+    cryptsetup close root
+
+    echo
+    echo "Base installation complete. Remove the USB drive and run 'reboot'."
+    echo "Next steps: docs/setup.md (Canopa packages, 'chezmoi init --apply', './apply-system apply')."
+}
+
+if [[ ${1:-} == --chroot ]]; then
+    phase_chroot
+else
+    phase_live
+fi

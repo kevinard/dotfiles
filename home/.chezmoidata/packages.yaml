@@ -161,6 +161,7 @@ packages:
     - wev # find XKB key names for bindings
     - oo7 # Secret Service provider; canopa-oo7 adds the login unlock
     - accountsservice # Settings Users page and per-user language
+    - zram-generator
     - base-devel # makepkg for Stasis from the AUR
     tlp:
     - tlp
@@ -170,6 +171,9 @@ packages:
     scheduler:
     - system76-scheduler
     - rustup
+    snapshots:
+    - snapper
+    - btrfs-progs
     profiles:
       # Dell XPS 13 (9315): SoundWire audio, Intel IPU6 camera, Goodix MOC fingerprint, Thunderbolt 4.
       xps9315:

@@ -6,7 +6,7 @@ Host github.com
     User git
 
 Host *
-    # Touch-only resident keys on the two Solos, saved by `./setup ssh`.
+    # Touch-only resident keys on the two Solos, saved by `scripts/save-ssh-keys`.
     # A file that is missing on this machine is skipped.
     IdentityFile ~/.ssh/id_ed25519_sk_daily
     IdentityFile ~/.ssh/id_ed25519_sk_daily_backup

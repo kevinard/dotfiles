@@ -1,25 +1,24 @@
 {{- if ne .chezmoi.osRelease.id "arch" }}{{ fail "only Arch is supported" }}{{ end -}}
+{{- $hw := output (joinPath .chezmoi.workingTree "scripts/detect-hardware") | fromJson -}}
+
 {{- $email := promptStringOnce . "email" "Email address" -}}
 {{- $fullname := promptStringOnce . "fullname" "Full name" -}}
-{{- $gpgsign := promptStringOnce . "gpgsign" "GPG Key (no to disable)" -}}
-{{- $flavour := promptChoiceOnce . "themeFlavour" "Catppuccin flavour" (list "mocha" "macchiato" "frappe" "latte") -}}
-{{- $accent := promptChoiceOnce . "themeColor" "Catppuccin accent" (list "rosewater" "maroon" "pink" "teal" "peach" "sapphire" "red" "flamingo" "green" "mauve" "sky" "yellow" "blue" "lavender") -}}
-{{- $arch := eq .chezmoi.osRelease.id "arch" -}}
-{{- $battery := false -}}
-{{- $cpu := "none" -}}
-{{- $gpu := "none" -}}
-{{- $power := "none" -}}
-{{- $profile := "none" -}}
-{{- if $arch -}}
-{{- $battery = promptBoolOnce . "hasBattery" "Has a battery" -}}
-{{- $cpu = promptChoiceOnce . "cpuVendor" "CPU vendor" (list "intel" "amd" "none") -}}
+{{- $gpgsign := promptStringOnce . "gpgsign" "GPG Key (no to disable)" "no" -}}
+{{- $flavour := promptChoiceOnce . "themeFlavour" "Catppuccin flavour" (list "mocha" "macchiato" "frappe" "latte") "mocha" -}}
+{{- $accent := promptChoiceOnce . "themeColor" "Catppuccin accent" (list "rosewater" "maroon" "pink" "teal" "peach" "sapphire" "red" "flamingo" "green" "mauve" "sky" "yellow" "blue" "lavender") "lavender" -}}
+{{- $battery := promptBoolOnce . "hasBattery" "Has a battery" $hw.hasBattery -}}
+{{- $cpu := promptChoiceOnce . "cpuVendor" "CPU vendor" (list "intel" "amd" "none") $hw.cpuVendor -}}
+{{- $gpu := "" -}}
+{{- if $hw.gpuVendor -}}
+{{- $gpu = promptChoiceOnce . "gpuVendor" "GPU vendor (none keeps distribution defaults)" (list "intel" "amd" "nvidia" "none") $hw.gpuVendor -}}
+{{- else -}}
 {{- $gpu = promptChoiceOnce . "gpuVendor" "GPU vendor (none keeps distribution defaults)" (list "intel" "amd" "nvidia" "none") -}}
-{{- $power = promptChoiceOnce . "powerManager" "Power policy" (list "tlp" "native" "none") -}}
-{{- $profile = promptChoiceOnce . "machineProfile" "Machine profile (hardware-specific packages)" (list "none" "xps9315" "z170hd3p") -}}
 {{- end -}}
+{{- $power := promptChoiceOnce . "powerManager" "Power policy" (list "tlp" "native" "none") (ternary "tlp" "none" $battery) -}}
+{{- $profile := promptChoiceOnce . "machineProfile" "Machine profile (hardware-specific packages)" (list "none" "xps9315" "z170hd3p") $hw.machineProfile -}}
 {{- $projects := get . "projectPaths" -}}
 {{- if not $projects -}}
-{{- if get . "projectsPaths" }}{{ $projects = regexSplit "\\s+" .projectsPaths -1 }}{{ else }}{{ $projects = list (joinPath .chezmoi.homeDir "projects") }}{{ end -}}
+{{- $projects = list (joinPath .chezmoi.homeDir "projects") -}}
 {{- end -}}
 
 [data]
@@ -28,14 +27,14 @@ fullname = {{ $fullname | quote }}
 gpgsign = {{ $gpgsign | quote }}
 themeFlavour = {{ $flavour | quote }}
 themeColor = {{ $accent | quote }}
-{{ if $arch -}}
 hasBattery = {{ $battery }}
 cpuVendor = {{ $cpu | quote }}
 gpuVendor = {{ $gpu | quote }}
 powerManager = {{ $power | quote }}
 machineProfile = {{ $profile | quote }}
+# Opt-in system policies; edit with `chezmoi edit-config`, then run `chezmoi apply` and `./apply-system apply`.
 processScheduler = {{ if hasKey . "processScheduler" }}{{ .processScheduler }}{{ else }}false{{ end }}
-# Opt in with true; ./setup scheduler previews the separate system policy.
-{{ end -}}
+snapshots = {{ if hasKey . "snapshots" }}{{ .snapshots }}{{ else }}false{{ end }}
+canopaGreeter = {{ if hasKey . "canopaGreeter" }}{{ .canopaGreeter }}{{ else }}true{{ end }}
 projectPaths = {{ $projects | toJson }}
 # Edit projectPaths here to add other project roots (paths may contain spaces).

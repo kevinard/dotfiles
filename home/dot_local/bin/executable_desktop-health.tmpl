@@ -35,7 +35,7 @@ check_unit system76-scheduler-niri.service
 if systemctl is-active --quiet com.system76.Scheduler.service; then
     echo 'OK   com.system76.Scheduler.service'
 else
-    echo 'FAIL scheduler inactive; preview ./setup scheduler, apply it and reboot'
+    echo 'FAIL scheduler inactive; run ./apply-system apply and reboot'
     failed=1
 fi
 {{ end }}
@@ -57,6 +57,6 @@ if systemctl is-active --quiet systemd-oomd.service; then
         fi
     done
 else
-    echo 'INFO systemd-oomd is not active; ./setup system previews root provisioning'
+    echo 'INFO systemd-oomd is not active; run ./apply-system to preview system config'
 fi
 exit "$failed"

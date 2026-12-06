@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Canopa
+Comment=Canopa desktop environment
+Comment[fr]=Environnement de bureau Canopa
+Exec=/usr/bin/systemd-cat -t canopa-session -- /usr/bin/canopa-session
+TryExec=/usr/lib/canopa/niri
+Type=Application
+DesktopNames=canopa;niri;

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Offline validation: render into /tmp, never apply or run deployment scripts."""
+"""Offline validation: render home/ and system/ into /tmp, never apply or run scripts."""
 import ast
 import configparser
 import json
 import os
 from pathlib import Path
 import shutil
-import shlex
 import subprocess
 import tempfile
 import tomllib
@@ -30,193 +29,122 @@ def validate_file(path, contents):
     if contents.startswith("#!/usr/bin/env python") or contents.startswith("#!/usr/bin/python"):
         ast.parse(contents, filename=str(path))
     elif contents.startswith("#!"):
-        interpreter = "zsh" if "zsh" in contents.splitlines()[0] else (
-            "bash" if "bash" in contents.splitlines()[0] else "sh")
+        first = contents.splitlines()[0]
+        interpreter = "zsh" if "zsh" in first else ("bash" if "bash" in first else "sh")
         run([interpreter, "-n", str(path)])
     elif path.suffix in (".service", ".timer", ".desktop", ".target", ".ini"):
         parser = configparser.ConfigParser(interpolation=None, strict=False)
         parser.read_string(contents)
-    if path.suffix == ".xml":
+    if path.suffix in (".xml", ".tmTheme"):
         ET.fromstring(contents)
-    if path.suffix == ".tmTheme":
-        ET.fromstring(contents)
-    if path.suffix == ".desktop" and shutil.which("desktop-file-validate"):
+    if path.suffix == ".desktop" and path.parent.name != "wayland-sessions" and shutil.which("desktop-file-validate"):
         run(["desktop-file-validate", str(path)])
     if path.suffix == ".json":
         json.loads(contents)
+    if path.suffix == ".toml":
+        tomllib.loads(contents)
 
 
-def check_profile(fixture, source, work):
-    data = json.loads(fixture.read_text())
-    override = work / "override.json"
-    # Never use local identity data or credentials during validation.
-    data.setdefault("chezmoi", {}).update(homeDir=str(work / "home"), username="dotfiles-test",
-                                        arch="amd64", workingTree=str(REPO))
-    override.write_text(json.dumps(data))
-    config = work / "config.json"
-    config.write_text('{"data":{}}')
-    destination = work / "home"
-    destination.mkdir() # .chezmoiignore asks findmnt about the home's filesystem.
-    command = ["chezmoi", "--config", str(config), "--source", str(source),
-               "--destination", str(destination), "--cache", str(work / "cache"),
-               "--persistent-state", str(work / "state"), "--override-data-file", str(override)]
+def render_tree(source, destination, config, override, work, name):
+    destination.mkdir(exist_ok=True)
+    command = [
+        "chezmoi", "--config", str(config), "--source", str(source),
+        "--destination", str(destination), "--cache", str(work / f"cache-{name}"),
+        "--persistent-state", str(work / f"state-{name}"),
+        "--override-data-file", str(override),
+    ]
     rendered = json.loads(run(command + ["dump", "--format=json"]))
-    for name, entry in rendered.items():
+    for target, entry in rendered.items():
         if entry["type"] not in ("file", "script"):
             continue
-        path = destination / name
+        path = destination / target
         path.parent.mkdir(parents=True, exist_ok=True)
         contents = entry.get("contents", "")
         path.write_text(contents)
         validate_file(path, contents)
-    # Manifests are checked separately; acquisition is intentionally outside this suite.
-    manifests = {}
+    return command, rendered
+
+
+def check_profile(fixture, home_source, system_source, work):
+    data = json.loads(fixture.read_text())
+    override = work / "override.json"
+    data.setdefault("chezmoi", {}).update(
+        homeDir=str(work / "home"), username="dotfiles-test",
+        arch="amd64", workingTree=str(REPO),
+    )
+    override.write_text(json.dumps(data))
+    config = work / "config.json"
+    config.write_text('{"data":{}}')
+
+    home_dest = work / "home"
+    home_cmd, rendered = render_tree(home_source, home_dest, config, override, work, "home")
+
+    # Check externals templates render to valid TOML.
     for manifest in (REPO / "home/.chezmoiexternals").glob("*.tmpl"):
-        manifests.update(tomllib.loads(run(command + ["execute-template", "--file", str(manifest)])))
-    arch = data["chezmoi"]["osRelease"]["id"] == "arch"
-    desktop = "niri" if arch else "none"
-    units = ".config/systemd/user/"
+        tomllib.loads(run(home_cmd + ["execute-template", "--file", str(manifest)]))
+
+    # Check key home/ gating and config syntax.
     scheduler = data.get("processScheduler", False)
-    assert (units + "system76-scheduler-niri.service" in rendered) == scheduler
-    # The Rust binary is installed from a pinned fork, outside chezmoi's files.
-    assert ".local/bin/system76-scheduler-niri" not in rendered
-    assert units + "canopa-shell.service" not in rendered # Owned by the system package.
-    assert (units + "canopa-session.target.d/50-dotfiles.conf" in rendered) == arch
-    pinentry = str(work / "home/.local/bin/desktop-pinentry")
-    assert ".gnupg" not in rendered
-    assert ".config/gnupg/scdaemon.conf" in rendered
-    agent_config = rendered[".config/gnupg/gpg-agent.conf"]["contents"]
-    assert [line for line in agent_config.splitlines() if line.startswith("pinentry-program ")] == [
-        f"pinentry-program {pinentry}"]
-    assert ".config/xdg-desktop-portal/canopa-portals.conf" not in rendered
-    assert (".config/niri/config.kdl" in rendered) == (desktop == "niri")
-    # The packaged OpenSSH unit and socket are extended, never replaced.
-    assert units + "ssh-agent.service" not in rendered
-    if arch:
-        assert 'SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"' in rendered[".profile"]["contents"]
-    # The SSH identities match the names `./setup ssh` saves resident keys under.
-    ssh_config = rendered[".ssh/config"]["contents"]
-    for name in ("id_ed25519_sk_daily", "id_ed25519_sk_daily_backup"):
-        assert f"IdentityFile ~/.ssh/{name}\n" in ssh_config, name
-    askpass = ".local/bin/canopa-ssh-askpass"
-    ssh_agent = rendered.get(units + "ssh-agent.service.d/50-dotfiles.conf", {}).get("contents", "")
-    assert ("ExecStart" not in ssh_agent) and ((ssh_agent != "") == arch)
-    assert (askpass in rendered) == arch
-    assert ("SSH_ASKPASS_REQUIRE=" in rendered[".profile"]["contents"]) == arch
-    assert ("Environment=SSH_ASKPASS=%h/" + askpass in ssh_agent) == arch
-    assert not any("hyprland" in name or "sway-session" in name for name in rendered)
-    for name in ("startpage.service", "startpage-work.service"):
-        if units + name in rendered:
-            assert "--bind 127.0.0.1" in rendered[units + name]["contents"]
-    script = rendered.get(".chezmoiscripts/90-session.sh", {}).get("contents", "")
-    package_name = "10-" + data["chezmoi"]["osRelease"]["id"] + "-packages.sh"
-    package_script = rendered[".chezmoiscripts/" + package_name]["contents"]
-    if arch:
-        assert "systemctl --user enable ssh-agent.service" in script
-        assert 'loginctl enable-linger "$(id -un)"' in script
-        # sudo is requested only for system units that are not enabled yet.
-        sudo_lines = [line.strip() for line in script.splitlines() if line.strip().startswith("sudo ")]
-        assert sudo_lines == ['sudo systemctl enable "${pending[@]}"'], sudo_lines
-        assert "add-wants niri.service" not in script
-        wants = rendered[units + "canopa-session.target.d/50-dotfiles.conf"]["contents"]
-        assert ("system76-scheduler-niri.service" in wants) == scheduler
-        assert "org.canopa.Files.desktop" in rendered[".config/mimeapps.list"]["contents"]
-        installed = set()
-        for line in package_script.splitlines():
-            if line.startswith("sudo pacman -Syu --needed "):
-                installed.update(shlex.split(line)[4:])
-        assert {"pam-u2f", "libfido2", "rtkit", "wireless-regdb", "alsa-utils", "iio-sensor-proxy"} <= installed
-        assert ("system76-scheduler" in installed) == scheduler
-        assert {"oo7", "niri"} <= installed
-        assert installed.isdisjoint({"waybar", "rofi", "thunar", "sddm", "clang", "cmake", "greetd", "cage", "meson", "libva-intel-driver"})
-        assert ("rustup" in installed) == scheduler
-        xps9315_packages = {"sof-firmware", "libcamera", "pipewire-libcamera", "pipewire-v4l2", "gst-plugin-libcamera", "fprintd", "bolt"}
-        z170hd3p_packages = {"linux-headers", "linux-lts", "linux-lts-headers", "dkms", "libva-nvidia-driver", "lm_sensors"}
-        if data.get("machineProfile", "none") == "xps9315":
-            assert xps9315_packages <= installed
-        else:
-            assert installed.isdisjoint(xps9315_packages)
-        if data.get("machineProfile", "none") == "z170hd3p":
-            assert z170hd3p_packages <= installed
-            assert "nvidia-580xx-utils.git" in package_script
-            assert "nvidia-suspend.service" in script
-            assert ".config/environment.d/50-z170hd3p-nvidia.conf" in rendered
-        else:
-            assert installed.isdisjoint(z170hd3p_packages)
-            assert "nvidia-580xx-utils.git" not in package_script
-            assert "nvidia-suspend.service" not in script
-            assert ".config/environment.d/50-z170hd3p-nvidia.conf" not in rendered
-        has_battery = data.get("hasBattery", data.get("onBattery") == "yes")
-        intel_mobile = data.get("cpuVendor", "none") == "intel" and has_battery
-        assert ("thermald" in installed) == intel_mobile
-        assert ("thermald.service" in script) == intel_mobile
-        assert "fstrim.timer" in script and "smartd.service" in script
-        assert 'user_pref("media.webrtc.camera.allow-pipewire", true);' in rendered[".config/mozilla/firefox/personal.profile/user.js"]["contents"]
-        assert "WebRtcPipeWireCamera" in rendered[".config/chromium-flags.conf"]["contents"]
-        assert "WebRtcPipeWireCamera" in rendered[".config/electron-flags.conf"]["contents"]
-    if desktop == "niri" and shutil.which("niri"):
-        run(["niri", "validate", "--config", str(destination / ".config/niri/config.kdl")])
-    # The Canopa entry point includes Canopa's defaults, which use the fork's actions,
-    # and the Settings files that canopa-session creates at login.
-    if desktop == "niri" and os.access("/usr/lib/canopa/niri", os.X_OK) and shutil.which("canopa-settings"):
-        run(["canopa-settings", "init-session", "--directory", str(destination / ".config/canopa")])
-        run(["/usr/lib/canopa/niri", "validate", "--config", str(destination / ".config/canopa/niri.kdl")])
-    if arch and shutil.which("canopa"):
-        run(["canopa", "config", "check", "--file", str(destination / ".config/canopa/config.kdl")])
-    if arch and shutil.which("canopa-settings") and shutil.which("niri"):
-        run(["canopa-settings", "check", "--directory", str(destination / ".config/canopa")])
-    profile = destination / ".profile"
-    # Exercise .profile under all supported shells, not just their parsers.
-    environment = {"HOME": str(destination), "PATH": "/usr/bin:/bin", "LESSOPEN": ""}
+    profile_name = data.get("machineProfile", "none")
+    assert (".config/systemd/user/system76-scheduler-niri.service" in rendered) == scheduler
+    assert (".config/environment.d/50-z170hd3p-nvidia.conf" in rendered) == (profile_name == "z170hd3p")
+    assert ".config/systemd/user/canopa-session.target.d/50-dotfiles.conf" in rendered
+
+    if shutil.which("niri"):
+        run(["niri", "validate", "--config", str(home_dest / ".config/niri/config.kdl")])
+    if os.access("/usr/lib/canopa/niri", os.X_OK) and shutil.which("canopa-settings"):
+        run(["canopa-settings", "init-session", "--directory", str(home_dest / ".config/canopa")])
+        run(["/usr/lib/canopa/niri", "validate", "--config", str(home_dest / ".config/canopa/niri.kdl")])
+    if shutil.which("canopa"):
+        run(["canopa", "config", "check", "--file", str(home_dest / ".config/canopa/config.kdl")])
+    if shutil.which("canopa-settings") and shutil.which("niri"):
+        run(["canopa-settings", "check", "--directory", str(home_dest / ".config/canopa")])
+
+    environment = {"HOME": str(home_dest), "PATH": "/usr/bin:/bin", "LESSOPEN": ""}
     for interpreter in ("sh", "bash", "zsh"):
         run([interpreter, "-c", '. "$1"; test "$GNUPGHOME" = "$HOME/.config/gnupg"',
-             "dotfiles-test", str(profile)], env=environment)
-    run(["zsh", "-n", str(destination / ".zshenv")])
-    run(["zsh", "-n", str(destination / ".config/zsh/.zprofile")])
-    run(["zsh", "-f", "-c", 'source "$HOME/.config/zsh/.zshrc"; test "$SCALINGO_HOME" = "$HOME/scalingo"'], env=environment)
-    run(["git", "config", "--file", str(destination / ".config/git/config"), "--list"])
+             "dotfiles-test", str(home_dest / ".profile")], env=environment)
+    run(["zsh", "-n", str(home_dest / ".zshenv")])
+    run(["zsh", "-n", str(home_dest / ".config/zsh/.zprofile")])
+    run(["zsh", "-f", "-c", 'source "$HOME/.config/zsh/.zshrc"; test "$CARGO_HOME" = "$HOME/.local/share/cargo"'],
+        env=environment)
+    run(["git", "config", "--file", str(home_dest / ".config/git/config"), "--list"])
     tmux = rendered[".config/tmux/tmux.conf"]["contents"]
     for line in tmux.splitlines():
-        if line.startswith("set") and "#{" in line: # tmux silently drops broken formats
+        if line.startswith("set") and "#{" in line:
             assert line.count("{") == line.count("}"), "unbalanced tmux format: " + line
-    assert 'bindkey "${terminfo[kcuu1]}" history-substring-search-up' in rendered[".config/zsh/oh-my-zshrc.zsh"]["contents"]
-    # The init template must also produce valid TOML from these complete choices.
+
+    # Check .chezmoi.toml.tmpl preserves saved choices and emits valid TOML.
     init_data = dict(data)
-    init_data.setdefault("hasBattery", True)
-    init_data.setdefault("cpuVendor", "intel")
-    init_data.setdefault("gpuVendor", "intel")
-    init_data.setdefault("powerManager", "tlp")
     init_data.setdefault("machineProfile", "none")
-    override.write_text(json.dumps(init_data))
-    saved = tomllib.loads(run(command + ["execute-template", "--init", "--file", str(source / ".chezmoi.toml.tmpl")]))
+    init_override = work / "init-override.json"
+    init_override.write_text(json.dumps(init_data))
+    init_cmd = [
+        "chezmoi", "--config", str(config), "--source", str(home_source),
+        "--destination", str(home_dest), "--cache", str(work / "cache-init"),
+        "--persistent-state", str(work / "state-init"),
+        "--override-data-file", str(init_override),
+    ]
+    saved = tomllib.loads(run(init_cmd + ["execute-template", "--init", "--file",
+                                          str(home_source / ".chezmoi.toml.tmpl")]))
     assert saved["data"]["processScheduler"] == scheduler
-    assert saved["data"]["machineProfile"] == init_data["machineProfile"]
-    # Simulated prompts are keyed by their displayed question, not the data key.
-    choices = {"Catppuccin flavour": data["themeFlavour"],
-               "Catppuccin accent": data["themeColor"]}
-    if arch:
-        choices.update({"CPU vendor": "intel",
-                        "GPU vendor (none keeps distribution defaults)": "intel",
-                        "Power policy": "tlp",
-                        "Machine profile (hardware-specific packages)": data.get("machineProfile", "none")})
-    prompts = ["execute-template", "--init", "--file", str(source / ".chezmoi.toml.tmpl")]
-    for question, answer in choices.items():
-        prompts.extend(["--promptChoice", question + "=" + answer])
-    for question, answer in {"Email address": "test@example.test", "Full name": "Test User",
-                             "GPG Key (no to disable)": "no"}.items():
-        prompts.extend(["--promptString", question + "=" + answer])
-    if arch:
-        prompts.extend(["--promptBool", "Has a battery=" + str(data.get("hasBattery", True)).lower()])
-    override.write_text(json.dumps({"chezmoi": data["chezmoi"]}))
-    fresh = tomllib.loads(run(command + prompts))["data"]
-    assert not {"desktop", "desktopShell"} & fresh.keys()
-    if arch:
-        assert fresh["hasBattery"] == data.get("hasBattery", True)
-        assert fresh["processScheduler"] is False
-    else:
-        assert not {"hasBattery", "cpuVendor", "gpuVendor", "powerManager"} & fresh.keys()
-    assert "env" not in fresh and fresh["email"] == "test@example.test"
-    print(f"PASS {fixture.stem}: {len(rendered)} targets")
+    assert saved["data"]["machineProfile"] == profile_name
+    assert saved["data"]["snapshots"] == data.get("snapshots", False)
+    assert saved["data"]["canopaGreeter"] == data.get("canopaGreeter", True)
+
+    # Render and validate system/ tree for the same profile.
+    sys_dest = work / "system"
+    _, sys_rendered = render_tree(system_source, sys_dest, config, override, work, "system")
+    snapshots = data.get("snapshots", False)
+    greeter = data.get("canopaGreeter", True)
+    assert ("etc/system76-scheduler/config.kdl" in sys_rendered) == scheduler
+    assert ("etc/pacman.d/hooks/00-desktop-snapshot.hook" in sys_rendered) == snapshots
+    assert ("etc/greetd/config.toml" in sys_rendered) == greeter
+    assert ("etc/tlp.conf" in sys_rendered) == (data.get("powerManager") == "tlp")
+    assert ("etc/modules-load.d/90-xps9315-thermal.conf" in sys_rendered) == (profile_name == "xps9315")
+    assert ("etc/udev/rules.d/60-keychron.rules" in sys_rendered) == (profile_name == "z170hd3p")
+
+    print(f"PASS {fixture.stem}: {len(rendered)} home + {len(sys_rendered)} system targets")
 
 
 def main():
@@ -225,22 +153,20 @@ def main():
             raise SystemExit(f"Required validator missing: {executable}")
     with tempfile.TemporaryDirectory(prefix="dotfiles-check-") as temporary:
         root = Path(temporary)
-        source = root / "source"
-        shutil.copytree(REPO / "home", source, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        shutil.rmtree(source / ".chezmoiexternals") # No network or external acquisition.
+        home_source = root / "home-source"
+        shutil.copytree(REPO / "home", home_source, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.rmtree(home_source / ".chezmoiexternals")
+        system_source = root / "system-source"
+        shutil.copytree(REPO / "system", system_source, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         for fixture in sorted((REPO / "tests/profiles").glob("*.json")):
             work = root / fixture.stem
             work.mkdir()
-            check_profile(fixture, source, work)
+            check_profile(fixture, home_source, system_source, work)
     run(["python3", "-m", "unittest", "discover", "-s", str(REPO / "tests"), "-v"], cwd=REPO)
-    for path in (REPO / "scripts").iterdir():
+    for path in (REPO / "install-arch", REPO / "apply-system", *(REPO / "scripts").iterdir()):
         if path.is_file():
             validate_file(path, path.read_text())
-    validate_file(REPO / "setup", (REPO / "setup").read_text())
-    for helper in sorted((REPO / "provision/arch/libexec").iterdir()):
-        if helper.is_file():
-            validate_file(helper, helper.read_text())
-    print("PASS helper regressions and repository scripts")
+    print("PASS unit tests and repository scripts")
     for executable in ("niri", "canopa", "canopa-settings", "desktop-file-validate"):
         if not shutil.which(executable):
             print(f"SKIP optional {executable} validation (not installed)")

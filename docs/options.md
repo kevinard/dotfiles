@@ -4,27 +4,18 @@
 
 | Command | Does |
 | --- | --- |
-| `./setup` | Create config if missing, install packages, apply dotfiles, enable Canopa Greeter if no display manager |
-| `./setup --preview` | Same, but only show the diff |
-| `./setup --customize` | Ask every question on first install; open `chezmoi edit-config` afterwards |
-| `./setup --reconfigure` | Regenerate the config from saved answers (drops hand-added sections) |
-| `./setup --skip-desktop-build` | Apply without Canopa checks, greeter setup or scheduler build |
-| `./setup --config PATH` | Use another chezmoi config (default `~/.config/chezmoi/chezmoi.toml`) |
-| `./setup login [--apply]` | Preview / switch the login screen to Canopa Greeter (greetd) |
-| `./setup system [--apply] [--snapshots]` | Preview / install zram, oomd, 10 s NM wait; `--snapshots` adds paired Btrfs/UKI snapshots |
-| `./setup scheduler [--apply]` | Preview / enable or disable System76 Scheduler per `processScheduler` |
-| `./setup ssh` | Save the connected Solo's resident SSH keys to `~/.ssh` |
-| `./setup auth` | Enroll both Solos for PAM into `~/.local/state/dotfiles/u2f_mappings` |
-| `./setup check` | Read-only machine report |
-| `./setup plan` | Print the install sequence |
-| `scripts/check-dotfiles` | Render all test profiles offline |
-
-`--reconfigure`, `--skip-desktop-build` and `--config` combine with `./setup` and
-`--preview`. Root stages back up replaced files under `/var/backups/dotfiles-*`.
+| `chezmoi init --apply` | Create config (auto-detecting hardware defaults), install packages, apply `home/` |
+| `chezmoi diff` / `chezmoi apply` | Preview / apply user dotfiles, packages and user services |
+| `chezmoi edit-config` | Edit `~/.config/chezmoi/chezmoi.toml` |
+| `./apply-system` | Preview `/etc` and `/usr/local` changes (`sudo chezmoi --source system --destination / diff`) |
+| `./apply-system apply` | Apply `system/` files and enable system services |
+| `./scripts/save-ssh-keys` | Save the connected Solo's resident SSH keys to `~/.ssh` |
+| `./scripts/enroll-login-keys` | Enroll both Solos for PAM into `~/.local/state/dotfiles/u2f_mappings` |
+| `./scripts/check-dotfiles` | Render `home/` and `system/` across test profiles offline and run unit tests |
 
 ## Config
 
-`chezmoi edit-config`, under `[data]`, then `./setup`.
+Edit with `chezmoi edit-config` under `[data]`, then run `chezmoi apply` and `./apply-system apply`.
 
 | Key | Values | Default | Effect |
 | --- | --- | --- | --- |
@@ -32,18 +23,20 @@
 | `fullname` | string | asked | Git identity |
 | `gpgsign` | key ID or `no` | `no` | Git commit signing key |
 | `themeFlavour` | `mocha` `macchiato` `frappe` `latte` | `mocha` | Catppuccin flavour everywhere; `latte` switches GTK to light |
-| `themeColor` | `rosewater` `flamingo` `pink` `mauve` `red` `maroon` `peach` `yellow` `green` `teal` `sky` `sapphire` `blue` `lavender` | `lavender` | Accent color |
+| `themeColor` | Catppuccin accent name | `lavender` | Accent color |
 | `hasBattery` | `true` `false` | detected | Battery alert timer |
 | `cpuVendor` | `intel` `amd` `none` | detected | Microcode; `intel` adds and enables `thermald` on battery machines |
-| `gpuVendor` | `intel` `amd` `nvidia` `none` | detected, asked if hybrid | Driver packages; `nvidia` is `nvidia-open` (Turing+), older cards use `none` |
-| `powerManager` | `tlp` `native` `none` | `tlp` with battery, else `none` | `tlp` installs and enables TLP and its power-profiles API (`tlp-pd`); `native` installs power-profiles-daemon |
-| `machineProfile` | `none` `xps9315` `z170hd3p` | detected | Hardware-specific packages and system config (`xps9315`: SOF audio, IPU6 libcamera, fingerprint, Thunderbolt, thermald tuning; `z170hd3p`: `nvidia-580xx-dkms` + NVDEC VA-API, `it87` Super I/O sensors, Wi-Fi powersave off, Keychron `hidraw` access) |
-| `processScheduler` | `true` `false` | `false` | System76 Scheduler + niri focus helper; also run `./setup scheduler --apply` |
+| `gpuVendor` | `intel` `amd` `nvidia` `none` | detected | Driver packages; `nvidia` is `nvidia-open` (Turing+), older cards default to `none` |
+| `powerManager` | `tlp` `native` `none` | `tlp` with battery, else `none` | `tlp` installs `/etc/tlp.conf` and enables `tlp` + `tlp-pd`; `native` enables `power-profiles-daemon` |
+| `machineProfile` | `none` `xps9315` `z170hd3p` | detected | Hardware-specific packages and `/etc` drop-ins (`xps9315`: SOF audio, IPU6 camera, fingerprint, Thunderbolt, thermald; `z170hd3p`: `nvidia-580xx-dkms` + NVDEC, `it87` sensors, Wi-Fi powersave off, Keychron `hidraw`) |
+| `processScheduler` | `true` `false` | `false` | System76 Scheduler (`/etc/system76-scheduler/`) + `system76-scheduler-niri` helper |
+| `snapshots` | `true` `false` | `false` | Paired Btrfs/UKI pre-pacman snapshots via Snapper |
+| `canopaGreeter` | `true` `false` | `true` | Canopa `greetd` login screen + Plymouth handoff drop-ins |
 | `projectPaths` | list of paths | `["~/projects"]` | Roots for the `p` launcher keyword |
 
 ## Machine-local files
 
-Created once, never overwritten by `./setup`:
+Created once by chezmoi (`create_`), never overwritten on reapply:
 
 | File | For |
 | --- | --- |
@@ -61,13 +54,6 @@ Not managed at all:
 | `~/.ssh/config.d/*` | Extra SSH hosts, read before the managed defaults |
 | `/etc/canopa/greeter.kdl` | Login screen appearance |
 | `/etc/u2f_mappings` | Solo PAM registrations |
-
-## Root files
-
-`provision/arch/` holds root config installed by hand ([setup.md](setup.md)) or
-by `./setup system`, `./setup scheduler` and `./setup login`. `hardware/` holds
-machine-profile files (installed by `./setup system` when `machineProfile` matches)
-plus unused Intel and NVIDIA examples.
 
 ## Desktop
 

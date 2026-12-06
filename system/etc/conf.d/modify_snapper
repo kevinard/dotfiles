@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Ensure SNAPPER_CONFIGS includes 'root' while preserving unrelated configs."""
+import re
+import shlex
+import sys
+
+
+def register_root(contents):
+    pattern = r"(?m)^[ \t]*SNAPPER_CONFIGS=(.*)$"
+    matches = list(re.finditer(pattern, contents))
+    if len(matches) > 1:
+        raise ValueError("Duplicate SNAPPER_CONFIGS assignments need manual reconciliation")
+    names = []
+    if matches:
+        values = shlex.split(matches[0][1], comments=True)
+        if len(values) > 1:
+            raise ValueError("Invalid SNAPPER_CONFIGS assignment")
+        names = values[0].split() if values else []
+        if any(not re.fullmatch(r"[A-Za-z0-9_-]+", name) for name in names):
+            raise ValueError("Dynamic SNAPPER_CONFIGS needs manual reconciliation")
+    names = list(dict.fromkeys([*names, "root"]))
+    assignment = 'SNAPPER_CONFIGS="' + " ".join(names) + '"'
+    if matches:
+        return contents[:matches[0].start()] + assignment + contents[matches[0].end():]
+    return (contents.rstrip() + "\n" if contents.strip() else "") + assignment + "\n"
+
+
+if __name__ == "__main__":
+    try:
+        sys.stdout.write(register_root(sys.stdin.read()))
+    except ValueError as error:
+        raise SystemExit(f"modify_snapper: {error}")

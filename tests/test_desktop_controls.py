@@ -152,7 +152,7 @@ class DesktopControls(unittest.TestCase):
 
 class SnapshotRecovery(unittest.TestCase):
     def setUp(self):
-        self.snapshot = load_path("snapshot", REPO / "provision/arch/libexec/dotfiles-snapshot")
+        self.snapshot = load_path("snapshot", REPO / "system/usr/local/libexec/executable_dotfiles-snapshot")
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
@@ -244,81 +244,17 @@ class SnapshotRecovery(unittest.TestCase):
         self.assertFalse(any(call.args[0][3] == "cleanup" for call in commands.call_args_list))
 
 
-class RootProvisioning(unittest.TestCase):
-    @contextmanager
-    def snapshot_installation(self, existing_hook=None):
-        provision = load_path("provision_desktop", REPO / "scripts/provision-desktop")
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            (root / "etc").mkdir()
-            (root / "etc/arch-release").touch()
-            hook = root / "etc/pacman.d/hooks/00-desktop-snapshot.hook"
-            if existing_hook is not None:
-                hook.parent.mkdir(parents=True)
-                hook.write_bytes(existing_hook)
-            state = {"fail_checkpoint": False}
-            checkpoints = []
-
-            def isolated_path(value):
-                original = Path(value)
-                if str(original) == "/" or any(str(original).startswith(prefix) for prefix in ("/etc/", "/usr/", "/var/")):
-                    return root / str(original).lstrip("/")
-                return original
-
-            def system_command(argv, **kwargs):
-                if argv[0] == "/usr/local/libexec/dotfiles-snapshot":
-                    checkpoints.append(hook.exists())
-                    if state["fail_checkpoint"]:
-                        raise subprocess.CalledProcessError(1, argv)
-                return subprocess.CompletedProcess(argv, 0)
-
-            with patch.object(provision, "Path", side_effect=isolated_path), \
-                    patch.object(provision.os, "geteuid", return_value=0), patch.object(provision.os, "chown"), \
-                    patch.object(provision, "check_snapshot_layout"), \
-                    patch.object(provision.subprocess, "run", side_effect=system_command), redirect_stdout(io.StringIO()):
-                yield provision, hook, state, checkpoints
-
-    def test_package_hook_is_activated_only_after_successful_checkpoint(self):
-        with self.snapshot_installation() as (provision, hook, _, checkpoints):
-            provision.main(["--apply", "--snapshots"])
-            self.assertEqual(checkpoints, [False])
-            self.assertIn("AbortOnFail", hook.read_text())
-
-    def test_failed_initial_checkpoint_leaves_no_hook_and_allows_retry(self):
-        with self.snapshot_installation() as (provision, hook, state, checkpoints):
-            state["fail_checkpoint"] = True
-            with self.assertRaises(subprocess.CalledProcessError):
-                provision.main(["--apply", "--snapshots"])
-            self.assertFalse(hook.exists())
-            state["fail_checkpoint"] = False
-            provision.main(["--apply", "--snapshots"])
-            self.assertEqual(checkpoints, [False, False])
-            self.assertIn("AbortOnFail", hook.read_text())
-
-    def test_failed_checkpoint_keeps_a_previously_installed_hook(self):
-        original = b"# existing package policy\n"
-        with self.snapshot_installation(existing_hook=original) as (provision, hook, state, _):
-            state["fail_checkpoint"] = True
-            with self.assertRaises(subprocess.CalledProcessError):
-                provision.main(["--apply", "--snapshots"])
-            self.assertEqual(hook.read_bytes(), original)
-
+class SnapperModify(unittest.TestCase):
     def test_snapper_registration_preserves_other_configs_and_is_idempotent(self):
-        provision = load_path("provision_desktop", REPO / "scripts/provision-desktop")
+        mod = load_path("modify_snapper", REPO / "system/etc/conf.d/modify_snapper")
         original = '# local settings\nSNAPPER_CONFIGS="home"\nOTHER="keep me"\n'
-        updated = provision.register_root(original)
+        updated = mod.register_root(original)
         self.assertIn('SNAPPER_CONFIGS="home root"', updated)
         self.assertIn('OTHER="keep me"', updated)
-        self.assertEqual(provision.register_root(updated), updated)
-        self.assertEqual(provision.register_root(provision.register_root("")), provision.register_root(""))
-        with self.assertRaises(RuntimeError):
-            provision.register_root('SNAPPER_CONFIGS="$CUSTOM"\n')
-
-    def test_preview_never_runs_package_or_service_commands(self):
-        provision = load_path("provision_desktop", REPO / "scripts/provision-desktop")
-        with patch.object(provision.subprocess, "run") as commands, redirect_stdout(io.StringIO()):
-            provision.main(["--snapshots"])
-        commands.assert_not_called()
+        self.assertEqual(mod.register_root(updated), updated)
+        self.assertEqual(mod.register_root(mod.register_root("")), mod.register_root(""))
+        with self.assertRaises(ValueError):
+            mod.register_root('SNAPPER_CONFIGS="$CUSTOM"\n')
 
 
 if __name__ == "__main__":

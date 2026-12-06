@@ -1,0 +1,37 @@
+{{- $m := includeTemplate "machine" . | fromJson }}
+**/__pycache__
+**/*.pyc
+{{ if ne $m.power "tlp" }}
+etc/tlp.conf
+{{ end }}
+{{ if ne (output "findmnt" "-no" "FSTYPE" "/" | trim) "btrfs" }}
+etc/docker/daemon.json
+{{ end }}
+{{ if not $m.greeter }}
+etc/greetd/
+etc/systemd/system/greetd.service.d/
+etc/systemd/system/plymouth-quit.service.d/
+usr/local/libexec/dotfiles-fill-fb
+usr/local/share/wayland-sessions/canopa.desktop
+{{ end }}
+{{ if not $m.scheduler }}
+etc/system76-scheduler/
+{{ end }}
+{{ if not $m.snapshots }}
+etc/conf.d/snapper
+etc/pacman.d/hooks/00-desktop-snapshot.hook
+etc/snapper/
+usr/local/libexec/dotfiles-snapshot
+{{ end }}
+{{ if ne $m.profile "xps9315" }}
+etc/modules-load.d/90-xps9315-thermal.conf
+etc/systemd/system/thermald.service.d/
+{{ end }}
+{{ if ne $m.profile "z170hd3p" }}
+etc/mkinitcpio.conf.d/90-z170hd3p-nvidia.conf
+etc/modprobe.d/90-z170hd3p-it87.conf
+etc/modules-load.d/90-z170hd3p-sensors.conf
+etc/NetworkManager/conf.d/95-z170hd3p-wifi.conf
+etc/pacman.d/hooks/90-z170hd3p-nvidia.hook
+etc/udev/rules.d/60-keychron.rules
+{{ end }}

@@ -12,6 +12,7 @@
   "gpuVendor": "intel",
   "powerManager": "tlp",
   "machineProfile": "xps9315",
+  "snapshots": true,
   "chezmoi": {
     "osRelease": {
       "id": "arch"

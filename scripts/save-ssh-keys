@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Save resident SSH key stubs from a connected Solo token into ~/.ssh."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+def resident_key_name(downloaded):
+    """id_ed25519_sk_rk_daily-backup -> id_ed25519_sk_daily_backup (matches ~/.ssh/config)."""
+    return downloaded.replace("_rk", "", 1).replace("-", "_")
+
+
+def save_ssh_keys(ssh_dir=None):
+    ssh_dir = ssh_dir or Path.home() / ".ssh"
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime or not Path(runtime).is_dir():
+        raise RuntimeError("run from a logged-in user session with XDG_RUNTIME_DIR set")
+    for command in ("systemctl", "ssh-keygen"):
+        if not shutil.which(command):
+            raise RuntimeError(f"missing {command}; run 'chezmoi apply' first")
+    subprocess.run(["systemctl", "--user", "start", "ssh-agent.service"], check=True)
+    ssh_dir.mkdir(mode=0o700, exist_ok=True)
+    print("Connect only one Solo. Saving its resident keys needs its PIN and a touch;")
+    print("after that, using them needs only a touch. Re-run with the other Solo.")
+    messages = {
+        "saved": "Saved {}",
+        "present": "Already present: {}",
+        "conflict": "NOT SAVED: {} holds a different key; move it away and re-run.",
+    }
+    results = []
+    with tempfile.TemporaryDirectory(prefix=".resident-", dir=ssh_dir) as temporary:
+        subprocess.run(["ssh-keygen", "-K"], cwd=temporary, check=True)
+        for source in sorted(Path(temporary).glob("id_*_rk*")):
+            if source.suffix == ".pub":
+                continue
+            target = ssh_dir / resident_key_name(source.name)
+            public = source.with_name(source.name + ".pub")
+            target_public = target.with_name(target.name + ".pub")
+            if target.exists() or target_public.exists():
+                same = (
+                    public.is_file()
+                    and target_public.is_file()
+                    and public.read_text().split()[:2] == target_public.read_text().split()[:2]
+                )
+                results.append(("present" if same else "conflict", target))
+                continue
+            os.link(source, target)
+            if public.is_file():
+                os.link(public, target_public)
+            results.append(("saved", target))
+    for state, target in results:
+        print(messages[state].format(target))
+    if not results:
+        raise RuntimeError("the token returned no resident SSH keys")
+    print("Test: ssh -T git@github.com (verify GitHub's host fingerprint on first use).")
+    print("No keys were generated or reset on the token.")
+
+
+if __name__ == "__main__":
+    try:
+        save_ssh_keys()
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"SSH key save stopped: {error}")

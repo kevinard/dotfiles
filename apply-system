@@ -1,0 +1,25 @@
+#!/bin/sh
+# Manage /etc and /usr/local with chezmoi, reusing your user chezmoi.toml data.
+# Usage: ./apply-system [diff | apply | status | ...]   (defaults to diff)
+set -eu
+
+repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+config="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.toml"
+
+if [ ! -f "$config" ]; then
+    printf '%s\n' "Run 'chezmoi init' first so $config exists." >&2
+    exit 1
+fi
+
+if [ $# -eq 0 ]; then
+    set -- diff
+fi
+
+exec sudo chezmoi \
+    --source "$repo_dir/system" \
+    --working-tree "$repo_dir" \
+    --destination / \
+    --config "$config" \
+    --persistent-state /var/lib/dotfiles-chezmoi/state.boltdb \
+    --cache /var/cache/dotfiles-chezmoi \
+    "$@"

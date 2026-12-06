@@ -1,0 +1,40 @@
+{{- $m := includeTemplate "machine" . | fromJson -}}
+{{- if $m.snapshots -}}
+#!/bin/bash
+# Verify Btrfs/UKI snapshot prerequisites before installing the AbortOnFail pacman hook.
+set -euo pipefail
+
+if ! command -v snapper >/dev/null 2>&1; then
+    echo "snapper is not installed; run 'chezmoi apply' first." >&2
+    exit 1
+fi
+for check in "/:btrfs" "/.snapshots:btrfs" "/efi:vfat"; do
+    mountpoint=${check%:*}
+    expected=${check#*:}
+    actual=$(findmnt -n -o FSTYPE --mountpoint "$mountpoint" 2>/dev/null || true)
+    if [[ "$actual" != "$expected" ]]; then
+        echo "Expected $expected mounted at $mountpoint (got '${actual:-unmounted}'); see docs/setup.md." >&2
+        exit 1
+    fi
+done
+if [[ $(findmnt -n -o UUID /) != $(findmnt -n -o UUID --mountpoint /.snapshots) ]]; then
+    echo "Root and /.snapshots must be on the same Btrfs filesystem." >&2
+    exit 1
+fi
+if [[ $(btrfs inspect-internal rootid /) == $(btrfs inspect-internal rootid /.snapshots) ]]; then
+    echo "/.snapshots must be an independent subvolume, not a bind mount of root." >&2
+    exit 1
+fi
+shopt -s nullglob
+ukis=(/efi/EFI/Linux/*.efi)
+if (( ${#ukis[@]} == 0 )); then
+    echo "No UKIs found in /efi/EFI/Linux." >&2
+    exit 1
+fi
+for hook in /usr/share/libalpm/hooks/*.hook /etc/pacman.d/hooks/*.hook; do
+    if grep -q 'snap-pac' "$hook"; then
+        echo "Existing snap-pac hook ($hook) conflicts with dotfiles snapshots." >&2
+        exit 1
+    fi
+done
+{{ end -}}
