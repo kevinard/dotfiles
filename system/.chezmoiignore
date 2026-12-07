@@ -34,4 +34,5 @@ etc/modules-load.d/90-z170hd3p-sensors.conf
 etc/NetworkManager/conf.d/95-z170hd3p-wifi.conf
 etc/pacman.d/hooks/90-z170hd3p-nvidia.hook
 etc/udev/rules.d/60-keychron.rules
+etc/udev/rules.d/90-z170hd3p-usb-wakeup.rules
 {{ end }}

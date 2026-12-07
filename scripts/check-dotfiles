@@ -143,6 +143,7 @@ def check_profile(fixture, home_source, system_source, work):
     assert ("etc/tlp.conf" in sys_rendered) == (data.get("powerManager") == "tlp")
     assert ("etc/modules-load.d/90-xps9315-thermal.conf" in sys_rendered) == (profile_name == "xps9315")
     assert ("etc/udev/rules.d/60-keychron.rules" in sys_rendered) == (profile_name == "z170hd3p")
+    assert ("etc/udev/rules.d/90-z170hd3p-usb-wakeup.rules" in sys_rendered) == (profile_name == "z170hd3p")
 
     print(f"PASS {fixture.stem}: {len(rendered)} home + {len(sys_rendered)} system targets")
 

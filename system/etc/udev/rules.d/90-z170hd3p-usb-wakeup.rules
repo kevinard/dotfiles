@@ -1,0 +1,3 @@
+# Wake the system from suspend when a USB device (such as a KVM hub)
+# reconnects to the chipset xHCI controller (0000:00:14.0).
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{bDeviceClass}=="09", ATTR{devpath}=="0", ATTR{serial}=="0000:00:14.0", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
