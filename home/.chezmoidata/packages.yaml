@@ -26,6 +26,11 @@ packages:
     common:
     - zsh
     - zsh-completions
+    - zsh-autosuggestions
+    - zsh-syntax-highlighting
+    - zsh-history-substring-search
+    - starship
+    - eza
     - man-db
     - openssh
     - libfido2

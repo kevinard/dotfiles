@@ -2,27 +2,7 @@
 
 # GNOME-launched terminals can start a non-login shell without reading .profile.
 [[ -o login ]] || source "$HOME/.profile"
-typeset -gU path
-
-source "${ZDOTDIR:-$HOME}/custom/themes/catppuccin_{{ .themeFlavour }}-zsh-syntax-highlighting.zsh"
-
-# xrdb -merge $XDG_CONFIG_HOME/xresources
-
-# fzf
-export FZF_DEFAULT_COMMAND='fd --type f --strip-cwd-prefix --hidden --follow --exclude .git'
-export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
-# Use fd (https://github.com/sharkdp/fd) instead of the default find
-# command for listing path candidates.
-# - The first argument to the function ($1) is the base path to start traversal
-# - See the source code (completion.{bash,zsh}) for the details.
-_fzf_compgen_path() {
-  fd --hidden --follow --exclude ".git" . "$1"
-}
-# Use fd to generate the list for directory completion
-_fzf_compgen_dir() {
-  fd --type d --hidden --follow --exclude ".git" . "$1"
-}
-source "${ZDOTDIR:-$HOME}/custom/themes/catppuccin_{{ .themeFlavour }}-fzf.zsh"
+typeset -gU path fpath
 
 # History is state, not configuration; move the previous file once.
 zsh_state="${XDG_STATE_HOME:-$HOME/.local/state}/zsh"
@@ -33,33 +13,137 @@ fi
 export HISTFILE="$zsh_state/history"
 unset zsh_state
 
-# Source oh-my-zsh
-if [[ -s "${ZDOTDIR:-$HOME}/oh-my-zsh/oh-my-zsh.sh" ]]; then
-  source "${ZDOTDIR:-$HOME}/oh-my-zshrc.zsh"
+HISTSIZE=50000
+SAVEHIST=50000
+setopt extended_history       # record command timestamps
+setopt hist_expire_dups_first # drop duplicates first when trimming history
+setopt hist_ignore_dups       # skip consecutive duplicate entries
+setopt hist_ignore_space      # ignore commands prefixed with a space
+setopt hist_reduce_blanks     # normalize extra whitespace
+setopt hist_verify            # review history expansions before running
+setopt share_history          # share history across active sessions
+alias history='fc -il 1'
+
+# Navigation and shell ergonomics.
+setopt auto_cd auto_pushd pushd_ignore_dups pushd_minus interactive_comments
+WORDCHARS=''
+
+# Local autoloadable helpers (e.g. extract) and their completions.
+fpath=("${ZDOTDIR:-$HOME}/functions" $fpath)
+autoload -Uz extract
+alias x=extract
+
+# Colored man pages via bat.
+if (( $+commands[bat] )); then
+  export MANPAGER="sh -c 'col -bx | bat -l man -p'"
+  export MANROFFOPT="-c"
 fi
+
+# fzf backed by fd with Catppuccin palette.
+export FZF_DEFAULT_COMMAND='fd --type f --strip-cwd-prefix --hidden --follow --exclude .git'
+export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+_fzf_compgen_path() {
+  fd --hidden --follow --exclude ".git" . "$1"
+}
+_fzf_compgen_dir() {
+  fd --type d --hidden --follow --exclude ".git" . "$1"
+}
+[[ -r "${ZDOTDIR:-$HOME}/custom/themes/catppuccin_{{ .themeFlavour }}-fzf.zsh" ]] && \
+  source "${ZDOTDIR:-$HOME}/custom/themes/catppuccin_{{ .themeFlavour }}-fzf.zsh"
 
 # Use standard terminfo when SSHing from foot/kitty.
 alias ssh="TERM=xterm-256color ssh"
 alias vagrant="TERM=xterm-256color vagrant"
 
-# Adding color
-alias ls='ls -hN --color=auto --group-directories-first'
+# Modern listings and colored defaults.
+if (( $+commands[eza] )); then
+  alias ls='eza --group-directories-first'
+  alias ll='eza -la --git --group-directories-first'
+else
+  alias ls='ls -hN --color=auto --group-directories-first'
+fi
 alias grep="grep --color=auto"
 alias diff="diff --color=auto"
 alias cat='bat --plain --paging=never'
 
 alias rg="rg --hyperlink-format=file://{host}{path}#{line}:{column}"
 alias fournill="ledger --file ~/fournill/ledger/main.journal"
-
 alias wget="wget --hsts-file=${XDG_DATA_HOME:-$HOME/.local/share}/wget-hsts"
+
 if (( $+commands[mise] )); then eval "$(mise activate zsh)"; fi
 if [[ -t 0 ]]; then
-    export GPG_TTY="${TTY:-$(tty)}"
+  export GPG_TTY="${TTY:-$(tty)}"
 fi
 
-# Foot shell integration: OSC 133 prompt/command markers and OSC 7 cwd tracking.
+# Everything below is interactive ZLE, completions, prompt, and plugins.
+[[ -o interactive ]] || return 0
+
+# Completion system with daily cached dump in XDG cache.
+zsh_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
+[[ -d $zsh_cache ]] || mkdir -p "$zsh_cache"
+zsh_compdump="$zsh_cache/zcompdump-${HOST%%.*}-${ZSH_VERSION}"
+
+zmodload -i zsh/complist
+unsetopt menu_complete flowcontrol
+setopt auto_menu complete_in_word always_to_end
+
+autoload -Uz compinit
+() {
+  local -a stale=($1(Nmh+24))
+  if [[ -f $1 && ${#stale} -eq 0 ]]; then
+    compinit -C -d "$1"
+  else
+    compinit -i -d "$1"
+  fi
+} "$zsh_compdump"
+unset zsh_compdump
+
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{[:lower:][:upper:]}={[:upper:][:lower:]}' 'r:|=*' 'l:|=* r:|=*'
+zstyle ':completion:*' special-dirs true
+zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+zstyle ':completion:*' use-cache yes
+zstyle ':completion:*' cache-path "$zsh_cache"
+zstyle ':completion:*:cd:*' tag-order local-directories directory-stack path-directories
+zstyle ':completion:*:*:docker:*' option-stacking yes
+zstyle ':completion:*:*:docker-*:*' option-stacking yes
+unset zsh_cache
+
+# Emacs-style line editing and standard terminal keys.
+bindkey -e
+zmodload -i zsh/terminfo
+bindkey '^[[H' beginning-of-line
+bindkey '^[[F' end-of-line
+bindkey '^[[3~' delete-char
+bindkey '^[[3;5~' kill-word
+bindkey '^[[1;5C' forward-word
+bindkey '^[[1;5D' backward-word
+bindkey '^[[Z' reverse-menu-complete
+bindkey ' ' magic-space
+[[ -n ${terminfo[khome]} ]] && bindkey "${terminfo[khome]}" beginning-of-line
+[[ -n ${terminfo[kend]} ]]  && bindkey "${terminfo[kend]}" end-of-line
+[[ -n ${terminfo[kdch1]} ]] && bindkey "${terminfo[kdch1]}" delete-char
+[[ -n ${terminfo[kcbt]} ]]  && bindkey "${terminfo[kcbt]}" reverse-menu-complete
+
+autoload -Uz edit-command-line
+zle -N edit-command-line
+bindkey '^X^E' edit-command-line
+
+# Native fzf keybindings (Ctrl-R, Ctrl-T, Alt-C) and ** completion.
+(( $+commands[fzf] )) && source <(fzf --zsh)
+
+# Terminal window title (%~) and Foot OSC 133/7 shell integration.
+autoload -Uz add-zsh-hook
+_term_title_precmd() {
+  case $TERM in
+    xterm*|rxvt*|foot*|kitty*|screen*|tmux*)
+      print -Pn '\e]0;%~\a'
+      ;;
+  esac
+}
+add-zsh-hook precmd _term_title_precmd
+
 if [[ $TERM == foot* ]]; then
-  autoload -Uz add-zsh-hook
   _foot_cmd_running=0
 
   _foot_osc7_cwd() {
@@ -95,3 +179,39 @@ if [[ $TERM == foot* ]]; then
   add-zsh-hook precmd _foot_precmd
   add-zsh-hook preexec _foot_preexec
 fi
+
+# Prompt.
+if (( $+commands[starship] )); then
+  eval "$(starship init zsh)"
+fi
+
+# Arch-packaged interactive plugins (order matters: autosuggestions -> syntax -> substring).
+zsh_plugins=/usr/share/zsh/plugins
+[[ -r $zsh_plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]] && \
+  source "$zsh_plugins/zsh-autosuggestions/zsh-autosuggestions.zsh"
+
+[[ -r "${ZDOTDIR:-$HOME}/custom/themes/catppuccin_{{ .themeFlavour }}-zsh-syntax-highlighting.zsh" ]] && \
+  source "${ZDOTDIR:-$HOME}/custom/themes/catppuccin_{{ .themeFlavour }}-zsh-syntax-highlighting.zsh"
+[[ -r $zsh_plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] && \
+  source "$zsh_plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
+
+if [[ -r $zsh_plugins/zsh-history-substring-search/zsh-history-substring-search.zsh ]]; then
+  source "$zsh_plugins/zsh-history-substring-search/zsh-history-substring-search.zsh"
+  bindkey '^[[A' history-substring-search-up
+  bindkey '^[[B' history-substring-search-down
+  bindkey '^[OA' history-substring-search-up
+  bindkey '^[OB' history-substring-search-down
+  [[ -n ${terminfo[kcuu1]} ]] && bindkey "${terminfo[kcuu1]}" history-substring-search-up
+  [[ -n ${terminfo[kcud1]} ]] && bindkey "${terminfo[kcud1]}" history-substring-search-down
+else
+  autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+  zle -N up-line-or-beginning-search
+  zle -N down-line-or-beginning-search
+  bindkey '^[[A' up-line-or-beginning-search
+  bindkey '^[[B' down-line-or-beginning-search
+  bindkey '^[OA' up-line-or-beginning-search
+  bindkey '^[OB' down-line-or-beginning-search
+  [[ -n ${terminfo[kcuu1]} ]] && bindkey "${terminfo[kcuu1]}" up-line-or-beginning-search
+  [[ -n ${terminfo[kcud1]} ]] && bindkey "${terminfo[kcud1]}" down-line-or-beginning-search
+fi
+unset zsh_plugins

@@ -1,6 +1,16 @@
 .local/bin/mise
 # Completion caches now live in $XDG_CACHE_HOME/zsh.
 .config/zsh/.zcompdump-*
+# Replaced Oh My Zsh and Spaceship with native Zsh, Arch plugin packages, and Starship.
+.config/zsh/oh-my-zsh
+.config/zsh/oh-my-zshrc.zsh
+.config/zsh/custom/spaceship.zsh
+.config/zsh/custom/themes/spaceship.zsh-theme
+.config/zsh/custom/themes/spaceship-prompt
+.config/zsh/custom/plugins/spaceship-section-scalingo
+.config/zsh/custom/plugins/zsh-autosuggestions
+.config/zsh/custom/plugins/zsh-syntax-highlighting
+.config/zsh/custom/plugins/zsh-history-substring-search
 # Replaced by kitty's open-actions.conf.
 .local/bin/open-in-editor
 .local/share/applications/augmented-open.desktop
