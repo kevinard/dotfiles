@@ -1,0 +1,33 @@
+{{- $m := includeTemplate "machine" . | fromJson -}}
+# Global cargo config ($CARGO_HOME/config.toml).
+#
+# Compress debug sections at link time. Executables, test binaries most of all,
+# get ~3x smaller while panic backtraces still resolve file:line.
+#
+# Use zlib, not zstd. std's backtrace symbolizer can't read zstd sections, so
+# backtraces silently lose their line numbers (checked with cargo 1.99.1).
+#
+# This uses build.rustflags on purpose. Cargo joins arrays across config files,
+# so a project's own build.rustflags (winit has some) still apply. A
+# target.<triple>.rustflags entry here would replace them instead. The RUSTFLAGS
+# env var overrides both, so don't set it ad hoc.
+[build]
+{{- if eq $m.profile "t460" }}
+# 8 GB RAM host: cap parallelism to avoid OOM/swap thrashing during heavy builds.
+jobs = 1
+{{- end }}
+rustflags = ["-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
+
+# Keep file:line panic backtraces without full variable/type debug info in
+# everyday dev and test builds, and skip debug info for dependencies.
+# Note: profiles here override per-project Cargo.toml [profile.*] settings.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Opt in with `--profile debugging` when inspecting variables/types in a debugger.
+[profile.debugging]
+inherits = "dev"
+debug = true

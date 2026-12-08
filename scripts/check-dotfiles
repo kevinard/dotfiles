@@ -89,6 +89,9 @@ def check_profile(fixture, home_source, system_source, work):
     assert (".config/systemd/user/system76-scheduler-niri.service" in rendered) == scheduler
     assert (".config/environment.d/50-z170hd3p-nvidia.conf" in rendered) == (profile_name == "z170hd3p")
     assert ".config/systemd/user/canopa-session.target.d/50-dotfiles.conf" in rendered
+    cargo_config = tomllib.loads(rendered[".local/share/cargo/config.toml"]["contents"])
+    assert (cargo_config["build"].get("jobs") == 1) == (profile_name == "t460")
+    assert "-C" in cargo_config["build"]["rustflags"]
 
     if shutil.which("niri"):
         run(["niri", "validate", "--config", str(home_dest / ".config/niri/config.kdl")])
