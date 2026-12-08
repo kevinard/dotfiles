@@ -102,8 +102,14 @@ def check_profile(fixture, home_source, system_source, work):
 
     environment = {"HOME": str(home_dest), "PATH": "/usr/bin:/bin", "LESSOPEN": ""}
     for interpreter in ("sh", "bash", "zsh"):
-        run([interpreter, "-c", '. "$1"; test "$GNUPGHOME" = "$HOME/.config/gnupg"',
+        run([interpreter, "-c",
+             '. "$1"; test "$GNUPGHOME" = "$HOME/.config/gnupg" '
+             '&& test "$RUSTUP_HOME" = "$HOME/.local/share/rustup" '
+             '&& test "$LEDGER_INIT" = "$HOME/.config/ledger/ledgerrc"',
              "dotfiles-test", str(home_dest / ".profile")], env=environment)
+    run(["bash", "-n", str(home_dest / ".bashrc")])
+    run(["bash", "-c", '. "$1"; test "$CARGO_HOME" = "$HOME/.local/share/cargo" && test "$HISTFILE" = "$HOME/.local/state/bash/history"',
+         "dotfiles-test", str(home_dest / ".bashrc")], env=environment)
     run(["zsh", "-n", str(home_dest / ".zshenv")])
     run(["zsh", "-n", str(home_dest / ".config/zsh/.zprofile")])
     run(["zsh", "-f", "-c", 'source "$HOME/.config/zsh/.zshrc"; test "$CARGO_HOME" = "$HOME/.local/share/cargo"'],

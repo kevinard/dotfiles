@@ -1,0 +1,21 @@
+# Minimal bash config for fallback and agent shells; stays in sync with ~/.profile.
+if ! shopt -q login_shell && [ -r "$HOME/.profile" ]; then
+    . "$HOME/.profile"
+fi
+
+# Keep bash history in XDG state instead of ~/.bash_history.
+bash_state="${XDG_STATE_HOME:-$HOME/.local/state}/bash"
+[ -d "$bash_state" ] || mkdir -p -m 700 "$bash_state"
+export HISTFILE="$bash_state/history"
+unset bash_state
+
+case $- in
+    *i*)
+        if command -v mise >/dev/null 2>&1; then
+            eval "$(mise activate bash)"
+        fi
+        alias ls='ls -hN --color=auto --group-directories-first'
+        alias grep='grep --color=auto'
+        alias diff='diff --color=auto'
+        ;;
+esac

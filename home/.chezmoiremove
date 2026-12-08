@@ -14,6 +14,9 @@
 # Replaced by kitty's open-actions.conf.
 .local/bin/open-in-editor
 .local/share/applications/augmented-open.desktop
+# Moved to XDG locations ($XDG_DATA_HOME/icons and $XDG_CONFIG_HOME/ledger).
+.icons/default
+.ledgerrc
 {{ if eq .chezmoi.osRelease.id "arch" -}}
 .local/bin/hyprland-run-or-raise
 .local/bin/hyprland-samedir
