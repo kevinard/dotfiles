@@ -15,7 +15,7 @@
 {{- $gpu = promptChoiceOnce . "gpuVendor" "GPU vendor (none keeps distribution defaults)" (list "intel" "amd" "nvidia" "none") -}}
 {{- end -}}
 {{- $power := promptChoiceOnce . "powerManager" "Power policy" (list "tlp" "native" "none") (ternary "tlp" "none" $battery) -}}
-{{- $profile := promptChoiceOnce . "machineProfile" "Machine profile (hardware-specific packages)" (list "none" "xps9315" "z170hd3p") $hw.machineProfile -}}
+{{- $profile := promptChoiceOnce . "machineProfile" "Machine profile (hardware-specific packages)" (list "none" "xps9315" "z170hd3p" "t460") $hw.machineProfile -}}
 {{- $projects := get . "projectPaths" -}}
 {{- if not $projects -}}
 {{- $projects = list (joinPath .chezmoi.homeDir "projects") -}}

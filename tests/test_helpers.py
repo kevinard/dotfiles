@@ -213,5 +213,33 @@ class FootThemeSync(unittest.TestCase):
             self.assertEqual(sent, [(101, sig.SIGUSR2)])
 
 
+class DetectHardware(unittest.TestCase):
+    def setUp(self):
+        path = REPO / "scripts/detect-hardware"
+        loader = importlib.machinery.SourceFileLoader("detect_hardware", str(path))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        self.detect_hardware = module
+
+    def test_detects_thinkpad_t460_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            sys_root = Path(temp) / "sys"
+            dmi = sys_root / "class/dmi/id"
+            dmi.mkdir(parents=True)
+            (sys_root / "class/power_supply").mkdir(parents=True)
+            (sys_root / "class/drm").mkdir(parents=True)
+            cpuinfo = Path(temp) / "cpuinfo"
+            cpuinfo.write_text("vendor_id\t: GenuineIntel\n")
+
+            (dmi / "sys_vendor").write_text("LENOVO\n")
+            (dmi / "product_name").write_text("20FNCTO1WW\n")
+            (dmi / "product_version").write_text("ThinkPad T460\n")
+            self.assertEqual(self.detect_hardware.detect(sys_root, cpuinfo)["machineProfile"], "t460")
+
+            (dmi / "product_version").write_text("ThinkPad T460s\n")
+            self.assertEqual(self.detect_hardware.detect(sys_root, cpuinfo)["machineProfile"], "none")
+
+
 if __name__ == "__main__":
     unittest.main()

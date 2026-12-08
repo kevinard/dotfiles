@@ -36,3 +36,10 @@ etc/pacman.d/hooks/90-z170hd3p-nvidia.hook
 etc/udev/rules.d/60-keychron.rules
 etc/udev/rules.d/90-z170hd3p-usb-wakeup.rules
 {{ end }}
+{{ if ne $m.profile "t460" }}
+etc/modprobe.d/90-t460-i915.conf
+etc/modprobe.d/90-t460-touchpad.conf
+{{ end }}
+{{ if or (ne $m.profile "t460") (ne $m.power "tlp") }}
+etc/tlp.d/90-t460-battery.conf
+{{ end }}

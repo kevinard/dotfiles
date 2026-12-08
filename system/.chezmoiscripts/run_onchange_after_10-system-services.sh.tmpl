@@ -24,6 +24,9 @@ units+=(thermald.service)
 {{ if eq $m.profile "z170hd3p" -}}
 units+=(nvidia-suspend.service nvidia-hibernate.service nvidia-resume.service)
 {{ end -}}
+{{ if eq $m.profile "t460" -}}
+units+=(fwupd-refresh.timer)
+{{ end -}}
 
 for unit in "${units[@]}"; do
     if systemctl list-unit-files "$unit" >/dev/null 2>&1; then

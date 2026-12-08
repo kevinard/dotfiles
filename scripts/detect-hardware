@@ -62,10 +62,13 @@ def detect(sys_root=Path("/sys"), cpuinfo=Path("/proc/cpuinfo")):
 
     sys_vendor = _read(sys_root / "class/dmi/id/sys_vendor")
     product = _read(sys_root / "class/dmi/id/product_name")
+    product_version = _read(sys_root / "class/dmi/id/product_version")
     if sys_vendor.startswith("Dell") and product == "XPS 9315":
         profile = "xps9315"
     elif sys_vendor.startswith("Gigabyte") and product == "Z170-HD3P":
         profile = "z170hd3p"
+    elif sys_vendor.upper().startswith("LENOVO") and product_version == "ThinkPad T460":
+        profile = "t460"
     else:
         profile = "none"
 

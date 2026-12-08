@@ -144,6 +144,9 @@ def check_profile(fixture, home_source, system_source, work):
     assert ("etc/modules-load.d/90-xps9315-thermal.conf" in sys_rendered) == (profile_name == "xps9315")
     assert ("etc/udev/rules.d/60-keychron.rules" in sys_rendered) == (profile_name == "z170hd3p")
     assert ("etc/udev/rules.d/90-z170hd3p-usb-wakeup.rules" in sys_rendered) == (profile_name == "z170hd3p")
+    assert ("etc/modprobe.d/90-t460-touchpad.conf" in sys_rendered) == (profile_name == "t460")
+    assert ("etc/modprobe.d/90-t460-i915.conf" in sys_rendered) == (profile_name == "t460")
+    assert ("etc/tlp.d/90-t460-battery.conf" in sys_rendered) == (profile_name == "t460" and data.get("powerManager") == "tlp")
 
     print(f"PASS {fixture.stem}: {len(rendered)} home + {len(sys_rendered)} system targets")
 

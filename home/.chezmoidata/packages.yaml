@@ -198,3 +198,7 @@ packages:
       - dkms
       - libva-nvidia-driver
       - lm_sensors
+      # Lenovo ThinkPad T460 (Skylake): LVFS firmware updates and hardware sensors.
+      t460:
+      - fwupd
+      - lm_sensors

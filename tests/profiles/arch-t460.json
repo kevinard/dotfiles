@@ -1,0 +1,20 @@
+{
+  "email": "test@example.test",
+  "fullname": "Dotfiles Test",
+  "gpgsign": "no",
+  "themeFlavour": "mocha",
+  "themeColor": "lavender",
+  "projectPaths": [
+    "/tmp/test projects"
+  ],
+  "hasBattery": true,
+  "cpuVendor": "intel",
+  "gpuVendor": "intel",
+  "powerManager": "tlp",
+  "machineProfile": "t460",
+  "chezmoi": {
+    "osRelease": {
+      "id": "arch"
+    }
+  }
+}

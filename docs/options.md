@@ -28,7 +28,7 @@ Edit with `chezmoi edit-config` under `[data]`, then run `chezmoi apply` and `./
 | `cpuVendor` | `intel` `amd` `none` | detected | Microcode; `intel` adds and enables `thermald` on battery machines |
 | `gpuVendor` | `intel` `amd` `nvidia` `none` | detected | Driver packages; `nvidia` is `nvidia-open` (Turing+), older cards default to `none` |
 | `powerManager` | `tlp` `native` `none` | `tlp` with battery, else `none` | `tlp` installs `/etc/tlp.conf` and enables `tlp` + `tlp-pd`; `native` enables `power-profiles-daemon` |
-| `machineProfile` | `none` `xps9315` `z170hd3p` | detected | Hardware-specific packages and `/etc` drop-ins (`xps9315`: SOF audio, IPU6 camera, fingerprint, Thunderbolt, thermald; `z170hd3p`: `nvidia-580xx-dkms` + NVDEC, `it87` sensors, Wi-Fi powersave off, Keychron `hidraw`, USB root-hub wakeup) |
+| `machineProfile` | `none` `xps9315` `z170hd3p` `t460` | detected | Hardware-specific packages and `/etc` drop-ins (`xps9315`: SOF audio, IPU6 camera, fingerprint, Thunderbolt, thermald; `z170hd3p`: `nvidia-580xx-dkms` + NVDEC, `it87` sensors, Wi-Fi powersave off, Keychron `hidraw`, USB root-hub wakeup; `t460`: RMI4 SMBus touchpad, Skylake HuC-only `i915`, TLP battery thresholds, `fwupd` refresh timer) |
 | `processScheduler` | `true` `false` | `false` | System76 Scheduler (`/etc/system76-scheduler/`) + `system76-scheduler-niri` helper |
 | `snapshots` | `true` `false` | `false` | Paired Btrfs/UKI pre-pacman snapshots via Snapper |
 | `canopaGreeter` | `true` `false` | `true` | Canopa `greetd` login screen + Plymouth handoff drop-ins |
