@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Merge managed T3 Code client preferences into ~/.t3/userdata/client-settings.json, keeping machine-local state."""
+import json
+import sys
+
+# Machine-local and per-repo keys (voiceMicrophones, voiceMicrophone, onboardingCompletedAt,
+# browserProfiles, browserDefaultProfileId, sidebarRowLayout, sidebarProjectGroupingOverrides,
+# pullRequestMergeMethodOverrides, providerModelPreferences) are intentionally omitted.
+MANAGED = {
+    "notificationMode": "off",
+    "inAppNotificationsEnabled": False,
+    "diffColorScheme": "red-green",
+    "chatWidth": "comfortable",
+    "htmlPreviewWidth": "chat",
+    "effortDisplay": "label",
+    "loadBalancingEnabled": False,
+    "loadBalancingWeights": {},
+    "appearanceContrast": 100,
+    "panelAnimationDurationMs": 0,
+    "browserDefaultViewport": {"_tag": "fill"},
+    "browserDefaultZoomFactor": 1,
+    "browserDefaultAppearance": "system",
+    "browserRecordingFrameRate": 30,
+    "browserRecordingShowKeyPresses": False,
+    "browserRecordingShowMousePresses": False,
+    "browserLinkTarget": "system",
+    "browserSearchEngine": "duckduckgo",
+    "browserCustomSearchUrl": "",
+    "browserAutoShowFloatingPreview": True,
+    "confirmQuit": "hold",
+    "confirmThreadArchive": False,
+    "confirmTerminalClose": True,
+    "confirmThreadDelete": True,
+    "confirmThreadUnpin": False,
+    "diffFilesCollapsed": True,
+    "diffIgnoreWhitespace": True,
+    "diffLayout": "stacked",
+    "environmentIdentificationMode": "artwork",
+    "glassOpacity": 80,
+    "fontSizeInterface": 16,
+    "fontSizePrompt": 14,
+    "fontSizeCode": 13,
+    "fontSizeTerminal": 12,
+    "fontFamilyCode": "",
+    "fontFamilyComposer": "",
+    "fontFamilySans": "",
+    "fontFamilyTerminal": "",
+    "fontSmoothing": True,
+    "githubStarPromptDismissed": True,
+    "persistComposerContextStrip": True,
+    "pullRequestLinksOpenInApp": True,
+    "composerRichTextEnabled": True,
+    "sendShortcut": "enter",
+    "followUpBehavior": "steer",
+    "sideThreadOpenTarget": "panel",
+    "proactivePanelsEnabled": False,
+    "showSkillsInSlashMenu": True,
+    "boringSidebarEnabled": False,
+    "boringSidebarMultilineRows": False,
+    "toolCallVisibility": "showAll",
+    "screenReaderAnnouncements": "status",
+    "screenReaderWindowTitle": False,
+    "threadDetailsUsageEnabled": False,
+    "threadDetailsItems": {"tasks": True, "usage": True, "context": True},
+    "threadDetailsOrder": [],
+    "sidebarWorkingShelfEnabled": True,
+    "sidebarProjectGroupingMode": "repository",
+    "sidebarProjectSortOrder": "updated_at",
+    "sidebarThreadSortOrder": "updated_at",
+    "timestampFormat": "locale",
+    "voiceShortcutMode": "auto",
+    "readAloud": {
+        "provider": "off",
+        "environmentId": None,
+        "model": "",
+        "voice": "",
+        "speed": 1,
+        "language": "auto",
+        "skipCodeBlocks": True,
+        "backgroundPlayback": True,
+    },
+    "speechLanguage": "auto",
+    "speechTranslateToEnglish": False,
+    "speechCustomWords": [],
+    "speechSilenceFiltering": True,
+    "speechStreaming": True,
+    "speechRemoveFillerWords": True,
+    "speechPostProcessingPrompt": {"mode": "default", "customInstructions": ""},
+    "speechCorrectionWord": "",
+    "language": "en",
+    "snapShotEnabled": False,
+    "snapShotIncludeAccessibility": True,
+    "snapShotShortcut": {"kind": "both-shift-keys"},
+    "snapShotPlaySound": True,
+    "snapShotSound": "soft-pop",
+    "snapShotFlash": True,
+    "snapShotAnimations": True,
+    "wordWrap": True,
+    "mathRenderingEnabled": False,
+}
+
+
+def merge(current):
+    """Apply MANAGED preferences at top level while preserving unmanaged machine-local keys."""
+    merged = dict(current)
+    merged.update(MANAGED)
+    return merged
+
+
+def main():
+    raw = sys.stdin.read()
+    current = json.loads(raw) if raw.strip() else {}
+    if not isinstance(current, dict):
+        raise SystemExit("Expected a JSON object in client-settings.json")
+    merged = merge(current)
+    if raw.strip() and merged == current:
+        sys.stdout.write(raw)
+    else:
+        sys.stdout.write(json.dumps(merged, separators=(",", ":")) + "\n")
+
+
+if __name__ == "__main__":
+    main()

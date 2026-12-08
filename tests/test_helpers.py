@@ -241,5 +241,60 @@ class DetectHardware(unittest.TestCase):
             self.assertEqual(self.detect_hardware.detect(sys_root, cpuinfo)["machineProfile"], "none")
 
 
+class T3CodeSettings(unittest.TestCase):
+    T3_DIR = REPO / "home/private_dot_t3/private_userdata"
+
+    def run_modify(self, name, stdin):
+        result = subprocess.run(
+            [sys.executable, str(self.T3_DIR / name)],
+            input=stdin, text=True, capture_output=True, check=True,
+        )
+        return result.stdout
+
+    def test_settings_creates_merges_providers_and_preserves_noop_format(self):
+        created = json.loads(self.run_modify("modify_settings.json", ""))
+        self.assertEqual(created["defaultModelSelection"]["instanceId"], "claudeAgent")
+        self.assertEqual(created["providerInstances"]["antigravity"]["enabled"], True)
+
+        existing = {
+            "providerDisplayNamesMigrated": True,
+            "idleCompaction": "never",
+            "providerInstances": {
+                "antigravity": {"driver": "antigravity", "enabled": False, "customField": "keep"},
+                "localOllama": {"driver": "ollama", "enabled": True},
+            },
+        }
+        merged = json.loads(self.run_modify("modify_settings.json", json.dumps(existing)))
+        self.assertTrue(merged["providerDisplayNamesMigrated"])
+        self.assertEqual(merged["idleCompaction"], "onReturn")
+        self.assertEqual(merged["providerInstances"]["antigravity"]["enabled"], True)
+        self.assertEqual(merged["providerInstances"]["antigravity"]["customField"], "keep")
+        self.assertEqual(merged["providerInstances"]["localOllama"], {"driver": "ollama", "enabled": True})
+
+        # Unchanged managed values preserve exact input formatting (no diff churn).
+        custom_formatted = json.dumps(merged, separators=(",", ":"))
+        self.assertEqual(self.run_modify("modify_settings.json", custom_formatted), custom_formatted)
+
+    def test_client_settings_preserves_machine_local_keys_and_replaces_tagged_unions(self):
+        created = json.loads(self.run_modify("modify_client-settings.json", ""))
+        self.assertEqual(created["diffLayout"], "stacked")
+        self.assertNotIn("voiceMicrophones", created)
+
+        existing = {
+            "onboardingCompletedAt": "2026-11-16T20:15:51.958Z",
+            "voiceMicrophones": [{"kind": "device", "deviceId": "hw-123"}],
+            "browserDefaultViewport": {"_tag": "custom", "width": 800, "height": 600},
+            "notificationMode": "all",
+        }
+        merged = json.loads(self.run_modify("modify_client-settings.json", json.dumps(existing)))
+        self.assertEqual(merged["onboardingCompletedAt"], "2026-11-16T20:15:51.958Z")
+        self.assertEqual(merged["voiceMicrophones"], [{"kind": "device", "deviceId": "hw-123"}])
+        self.assertEqual(merged["browserDefaultViewport"], {"_tag": "fill"})
+        self.assertEqual(merged["notificationMode"], "off")
+
+        custom_formatted = json.dumps(merged, indent=4)
+        self.assertEqual(self.run_modify("modify_client-settings.json", custom_formatted), custom_formatted)
+
+
 if __name__ == "__main__":
     unittest.main()
