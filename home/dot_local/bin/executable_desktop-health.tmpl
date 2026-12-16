@@ -11,9 +11,9 @@ check_unit() {
     else printf 'FAIL inactive %s\n' "$1"; failed=1; fi
 }
 printf 'Current desktop: %s\n' "${XDG_CURRENT_DESKTOP:-unset}"
-for executable in niri pactl brightness-control desktop-control desktop-lock; do check_command "$executable"; done
+for executable in niri foot footclient pactl brightness-control desktop-control desktop-lock; do check_command "$executable"; done
 for executable in canopa canopa-session canopa-shell canopa-notify canopa-files canopa-settings canopa-wifi-provider canopa-audio-provider canopa-media-provider canopa-wallpaper canopa-lock canopa-idle canopa-polkit canopa-pinentry xdg-desktop-portal-canopa; do check_command "$executable"; done
-for unit in canopa-compositor.service canopa-session.target canopa-shell.service canopa-notify.service canopa-wallpaper.service canopa-lock.service canopa-polkit.service; do check_unit "$unit"; done
+for unit in canopa-compositor.service canopa-session.target canopa-shell.service canopa-notify.service canopa-wallpaper.service canopa-lock.service canopa-polkit.service foot-server.socket foot-theme-sync.service; do check_unit "$unit"; done
 if [ -x /usr/bin/stasis ]; then
     check_unit canopa-idle.service
 else
