@@ -29,7 +29,8 @@ if [ -z "${LESSOPEN:-}" ]; then
 fi
 export CATPPUCCIN_FLAVOUR={{ .themeFlavour | shellQuote }}
 if [ -n "${XDG_RUNTIME_DIR:-}" ]; then export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"; fi
+# ssh uses the dialog only without a terminal (GUI apps); terminals prompt inline.
+# ssh-agent forces the dialog for touch notices in its own unit drop-in.
 if [ -x /usr/bin/canopa-pinentry ] && { [ -n "${WAYLAND_DISPLAY:-}" ] || [ "${CANOPA_SESSION:-}" = 1 ]; }; then
     export SSH_ASKPASS="${SSH_ASKPASS:-$HOME/.local/bin/canopa-ssh-askpass}"
-    export SSH_ASKPASS_REQUIRE="${SSH_ASKPASS_REQUIRE:-prefer}"
 fi
